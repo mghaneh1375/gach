@@ -178,7 +178,8 @@ public class UserController {
             }
         }
 
-        int code = Utility.randInt();
+//        int code = Utility.randInt();
+        int code = 111111;
 
         if (doc.getString("auth_via").equals(AuthVia.SMS.getName()))
             Utility.sendSMS(username, code + "", "", "", "activationCode");

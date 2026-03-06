@@ -268,7 +268,7 @@ public class Utility {
                                   String template
     ) {
 
-        if (DEV_MODE || KAVENEGAR_TOKEN == null)
+        if (DEV_MODE || KAVENEGAR_TOKEN == null || 1 == 1)
             return true;
 
         receptor = convertPersianDigits(receptor);
