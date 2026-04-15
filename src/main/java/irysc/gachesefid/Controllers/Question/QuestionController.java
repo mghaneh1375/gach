@@ -31,7 +31,7 @@ import static com.mongodb.client.model.Filters.*;
 import static com.mongodb.client.model.Updates.set;
 import static irysc.gachesefid.Main.GachesefidApplication.*;
 import static irysc.gachesefid.Utility.Excel.getCellValue;
-import static irysc.gachesefid.Utility.FileUtils.uploadImageFile;
+import static irysc.gachesefid.Utility.FileUtils.checkImageFile;
 import static irysc.gachesefid.Utility.StaticValues.*;
 import static irysc.gachesefid.Utility.Utility.*;
 
@@ -54,7 +54,7 @@ public class QuestionController extends Utilities {
         if (questionFile.getSize() > MAX_QUESTION_FILE_SIZE)
             return generateErr("حداکثر حجم مجاز، " + MAX_QUESTION_FILE_SIZE + " مگ است.");
 
-        String fileType = uploadImageFile(questionFile);
+        String fileType = checkImageFile(questionFile);
 
         if (fileType == null)
             return generateErr("فرمت فایل موردنظر معتبر نمی باشد.");
@@ -63,7 +63,7 @@ public class QuestionController extends Utilities {
             if (answerFile.getSize() > MAX_QUESTION_FILE_SIZE)
                 return generateErr("حداکثر حجم مجاز، " + MAX_QUESTION_FILE_SIZE + " مگ است.");
 
-            fileType = uploadImageFile(answerFile);
+            fileType = checkImageFile(answerFile);
 
             if (fileType == null)
                 return generateErr("فرمت فایل موردنظر معتبر نمی باشد.");
@@ -165,7 +165,7 @@ public class QuestionController extends Utilities {
         if (questionFile.getSize() > MAX_QUESTION_FILE_SIZE)
             return generateErr("حداکثر حجم مجاز، " + MAX_QUESTION_FILE_SIZE + " مگ است.");
 
-        String fileType = uploadImageFile(questionFile);
+        String fileType = checkImageFile(questionFile);
 
         if (fileType == null)
             return generateErr("فرمت فایل موردنظر معتبر نمی باشد.");
@@ -174,7 +174,7 @@ public class QuestionController extends Utilities {
             if (answerFile.getSize() > MAX_QUESTION_FILE_SIZE)
                 return generateErr("حداکثر حجم مجاز، " + MAX_QUESTION_FILE_SIZE + " مگ است.");
 
-            fileType = uploadImageFile(answerFile);
+            fileType = checkImageFile(answerFile);
 
             if (fileType == null)
                 return generateErr("فرمت فایل موردنظر معتبر نمی باشد.");
@@ -268,7 +268,7 @@ public class QuestionController extends Utilities {
             if (questionFile.getSize() > MAX_QUESTION_FILE_SIZE)
                 return generateErr("حداکثر حجم مجاز، " + MAX_QUESTION_FILE_SIZE + " مگ است.");
 
-            String fileType = uploadImageFile(questionFile);
+            String fileType = checkImageFile(questionFile);
 
             if (fileType == null)
                 return generateErr("فرمت فایل موردنظر معتبر نمی باشد.");
@@ -278,7 +278,7 @@ public class QuestionController extends Utilities {
             if (answerFile.getSize() > MAX_QUESTION_FILE_SIZE)
                 return generateErr("حداکثر حجم مجاز، " + MAX_QUESTION_FILE_SIZE + " مگ است.");
 
-            String fileType = uploadImageFile(answerFile);
+            String fileType = checkImageFile(answerFile);
 
             if (fileType == null)
                 return generateErr("فرمت فایل موردنظر معتبر نمی باشد.");
@@ -385,7 +385,7 @@ public class QuestionController extends Utilities {
             if (questionFile.getSize() > MAX_QUESTION_FILE_SIZE)
                 return generateErr("حداکثر حجم مجاز، " + MAX_QUESTION_FILE_SIZE + " مگ است.");
 
-            String fileType = uploadImageFile(questionFile);
+            String fileType = checkImageFile(questionFile);
 
             if (fileType == null)
                 return generateErr("فرمت فایل موردنظر معتبر نمی باشد.");
@@ -396,7 +396,7 @@ public class QuestionController extends Utilities {
             if (answerFile.getSize() > MAX_QUESTION_FILE_SIZE)
                 return generateErr("حداکثر حجم مجاز، " + MAX_QUESTION_FILE_SIZE + " مگ است.");
 
-            String fileType = uploadImageFile(answerFile);
+            String fileType = checkImageFile(answerFile);
 
             if (fileType == null)
                 return generateErr("فرمت فایل موردنظر معتبر نمی باشد.");

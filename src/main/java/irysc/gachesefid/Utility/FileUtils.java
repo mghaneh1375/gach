@@ -174,7 +174,7 @@ public class FileUtils {
     }
 
     @Nullable
-    public static String uploadMultimediaFile(MultipartFile file) {
+    public static String checkMultimediaFile(MultipartFile file) {
         try {
             String fileType = (String) FileUtils.getFileType(Objects.requireNonNull(file.getOriginalFilename())).getKey();
             if (!fileType.equals("video"))
@@ -240,17 +240,13 @@ public class FileUtils {
     }
 
     @Nullable
-    public static String uploadImageFile(MultipartFile file) {
-
+    public static String checkImageFile(MultipartFile file) {
         try {
-
             String fileType = (String) FileUtils.getFileType(Objects.requireNonNull(file.getOriginalFilename())).getKey();
-
             if (!fileType.equals("image"))
                 return null;
 
             return fileType;
-
         } catch (InvalidFileTypeException e) {
             return null;
         }

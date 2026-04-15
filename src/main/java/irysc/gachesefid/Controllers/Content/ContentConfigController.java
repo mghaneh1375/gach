@@ -12,13 +12,12 @@ import org.json.JSONObject;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 
 import static com.mongodb.client.model.Filters.exists;
 import static irysc.gachesefid.Main.GachesefidApplication.*;
-import static irysc.gachesefid.Utility.FileUtils.uploadMultimediaFile;
+import static irysc.gachesefid.Utility.FileUtils.checkMultimediaFile;
 import static irysc.gachesefid.Utility.StaticValues.*;
 import static irysc.gachesefid.Utility.Utility.generateErr;
 import static irysc.gachesefid.Utility.Utility.generateSuccessMsg;
@@ -77,7 +76,7 @@ public class ContentConfigController {
         if (file.getSize() > MAX_ADV_FILE_SIZE)
             return generateErr("حداکثر حجم مجاز، " + MAX_ADV_FILE_SIZE + " مگ است.");
 
-        String fileType = uploadMultimediaFile(file);
+        String fileType = checkMultimediaFile(file);
 
         if (fileType == null)
             return generateErr("فرمت فایل موردنظر معتبر نمی باشد.");

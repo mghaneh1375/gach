@@ -147,7 +147,6 @@ public abstract class Common extends Repository {
     }
 
     public Document findOneAndDelete(Bson filter) {
-
         Document deleted = documentMongoCollection.findOneAndDelete(filter);
 
         if (deleted != null) {
@@ -293,11 +292,13 @@ public abstract class Common extends Repository {
 
     synchronized
     public void deleteOne(Bson filter) {
-
         Document deleted = documentMongoCollection.findOneAndDelete(filter);
 
-        if (deleted != null)
+        if (deleted != null) {
             removeFromCache(table, deleted.getObjectId("_id"));
+            if (secKey != null)
+                removeFromCache(table, deleted.get(secKey));
+        }
     }
 
     synchronized
@@ -306,18 +307,37 @@ public abstract class Common extends Repository {
                 eq("_id", id)
         );
 
-        if (deleted != null)
+        if (deleted != null) {
             removeFromCache(table, deleted.getObjectId("_id"));
+            if (secKey != null)
+                removeFromCache(table, deleted.get(secKey));
+        }
+    }
+
+    synchronized
+    public void deleteOneWithCleanRemove(ObjectId id) {
+        Document deleted = documentMongoCollection.findOneAndDelete(
+                eq("_id", id)
+        );
+
+        if (deleted != null) {
+            removeFromCache(table, deleted.getObjectId("_id"));
+            if (secKey != null)
+                removeFromCache(table, deleted.get(secKey));
+            cleanRemove(deleted);
+        }
     }
 
     public void deleteMany(Bson filter) {
-
         FindIterable<Document> cursor = documentMongoCollection.
                 find(filter)
                 .projection(JUST_ID);
 
-        for (Document doc : cursor)
+        for (Document doc : cursor) {
             removeFromCache(table, doc.getObjectId("_id"));
+            if (secKey != null)
+                removeFromCache(table, doc.get(secKey));
+        }
 
         documentMongoCollection.deleteMany(filter);
     }

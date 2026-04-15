@@ -28,7 +28,6 @@ public class StudentCertificateAPIRoutes extends Router {
             @PathVariable @ObjectIdConstraint ObjectId certificateId,
             @PathVariable @NotBlank String NID
     ) {
-
         File f = StudentCertification.issueMyCert(certificateId, NID);
         if (f == null)
             return null;

@@ -7,7 +7,6 @@ import irysc.gachesefid.DB.IRYSCQuizRepository;
 import irysc.gachesefid.DB.SchoolQuizRepository;
 import irysc.gachesefid.Exception.InvalidFieldsException;
 import irysc.gachesefid.Kavenegar.utils.PairValue;
-import irysc.gachesefid.Models.DescMode;
 import irysc.gachesefid.Models.KindQuiz;
 import irysc.gachesefid.Models.QuestionType;
 import irysc.gachesefid.Utility.FileUtils;
@@ -938,7 +937,7 @@ public class Utility {
         if (file.getSize() > ONE_MB * 5)
             throw new InvalidFieldsException("حداکثر سایز قابل بارگذاری در این قسمت 5MB می باشد.");
 
-        String fileType = FileUtils.uploadImageFile(file);
+        String fileType = FileUtils.checkImageFile(file);
         if (fileType == null)
             throw new InvalidFieldsException("تنها عکس می توان در این قسمت بارگذاری کرد.");
 

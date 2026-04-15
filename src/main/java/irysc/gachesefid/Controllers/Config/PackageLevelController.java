@@ -28,7 +28,7 @@ public class PackageLevelController {
         if (file.getSize() > StaticValues.ONE_MB)
             return generateErr("حجم تصویر باید کمتر از 1MB باشد");
 
-        String fileType = FileUtils.uploadImageFile(file);
+        String fileType = FileUtils.checkImageFile(file);
         if (fileType == null)
             return generateErr("فرمت فایل تصویر معتبر نمی باشد");
 
@@ -88,7 +88,7 @@ public class PackageLevelController {
             if (file.getSize() > StaticValues.ONE_MB)
                 return generateErr("حجم تصویر باید کمتر از 1MB باشد");
 
-            String fileType = FileUtils.uploadImageFile(file);
+            String fileType = FileUtils.checkImageFile(file);
             if (fileType == null)
                 return generateErr("فرمت فایل تصویر معتبر نمی باشد");
 

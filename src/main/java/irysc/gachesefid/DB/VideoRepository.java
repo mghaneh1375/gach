@@ -1,0 +1,53 @@
+package irysc.gachesefid.DB;
+
+import irysc.gachesefid.Main.GachesefidApplication;
+import irysc.gachesefid.Utility.FileUtils;
+import lombok.RequiredArgsConstructor;
+import org.bson.Document;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Component;
+
+import javax.annotation.PostConstruct;
+
+import static com.mongodb.client.model.Filters.eq;
+
+@Component
+@RequiredArgsConstructor
+public class VideoRepository extends Common {
+
+    public final static String FOLDER = "video_section";
+
+    @Value(value = "${static.server.url}")
+    private String STATIC_SERVER_URL;
+
+    private final VideoLikesRepository videoLikesRepository;
+    private final VideoSeenRepository videoSeenRepository;
+    private final VideoBookmarkRepository videoBookmarkRepository;
+
+    @Override
+    @PostConstruct
+    void init() {
+        table = "video";
+        secKey = "slug";
+        documentMongoCollection = GachesefidApplication.mongoDatabase.getCollection(table);
+    }
+
+    @Override
+    public void cleanRemove(Document doc) {
+        if(doc.getString("link").startsWith(STATIC_SERVER_URL)) {
+            String[] split = doc.getString("link").split(String.format("/%s/", FOLDER));
+            FileUtils.removeFile(split[split.length - 1], FOLDER);
+        }
+        if(doc.getString("pic").startsWith(STATIC_SERVER_URL)) {
+            String[] split = doc.getString("pic").split(String.format("/%s/", FOLDER));
+            FileUtils.removeFile(split[split.length - 1], FOLDER);
+        }
+        else
+            FileUtils.removeFile(doc.getString("pic"), FOLDER);
+
+        videoSeenRepository.deleteMany(eq("video_id", doc.getObjectId("_id")));
+        videoLikesRepository.deleteMany(eq("video_id", doc.getObjectId("_id")));
+        videoBookmarkRepository.deleteMany(eq("video_id", doc.getObjectId("_id")));
+        // todo: remove comments
+    }
+}

@@ -1459,7 +1459,8 @@ public class QuizAPIRoutes extends Router {
     public String getPackages(HttpServletRequest request,
                               @RequestParam(required = false, value = "quizId") ObjectId quizId,
                               @RequestParam(required = false, value = "gradeId") ObjectId gradeId,
-                              @RequestParam(required = false, value = "lessonId") ObjectId lessonId
+                              @RequestParam(required = false, value = "lessonId") ObjectId lessonId,
+                              @RequestParam(required = false, value = "quizSlug") String quizSlug
     ) {
         List<String> accesses = null;
         ObjectId userId = null;
@@ -1472,7 +1473,8 @@ public class QuizAPIRoutes extends Router {
 
         return PackageController.getPackages(
                 accesses, userId,
-                gradeId, lessonId, null, quizId
+                gradeId, lessonId, null,
+                quizId, quizSlug
         );
     }
 
@@ -1519,7 +1521,8 @@ public class QuizAPIRoutes extends Router {
 
         return PackageController.getPackages(
                 accesses, userId,
-                null, null, id, null
+                null, null, id,
+                null, null
         );
     }
 

@@ -45,11 +45,11 @@ public class BadgeController {
         )
             return generateErr("حجم تصاویر باید کمتر از 1MB باشد");
 
-        String fileType = FileUtils.uploadImageFile(locked);
+        String fileType = FileUtils.checkImageFile(locked);
         if (fileType == null)
             return generateErr("فرمت فایل تصویر قفل معتبر نمی باشد");
 
-        fileType = FileUtils.uploadImageFile(unlocked);
+        fileType = FileUtils.checkImageFile(unlocked);
         if (fileType == null)
             return generateErr("فرمت فایل تصویر مدال معتبر نمی باشد");
 
@@ -113,12 +113,12 @@ public class BadgeController {
                 return generateErr("حجم تصاویر باید کمتر از 1MB باشد");
 
             if (locked != null) {
-                if (FileUtils.uploadImageFile(locked) == null)
+                if (FileUtils.checkImageFile(locked) == null)
                     return generateErr("فرمت فایل تصویر قفل معتبر نمی باشد");
             }
 
             if (unlocked != null) {
-                if (FileUtils.uploadImageFile(unlocked) == null)
+                if (FileUtils.checkImageFile(unlocked) == null)
                     return generateErr("فرمت فایل تصویر مدال معتبر نمی باشد");
             }
         }

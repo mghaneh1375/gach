@@ -1,21 +1,30 @@
 package irysc.gachesefid.Service;
 
-
+import com.mongodb.BasicDBObject;
 import com.rometools.rome.feed.synd.SyndCategory;
 import com.rometools.rome.feed.synd.SyndContent;
 import com.rometools.rome.feed.synd.SyndEntry;
 import com.rometools.rome.feed.synd.SyndFeed;
 import com.rometools.rome.io.SyndFeedInput;
 import com.rometools.rome.io.XmlReader;
+import irysc.gachesefid.DB.VideoRepository;
 import irysc.gachesefid.Utility.Utility;
+import lombok.RequiredArgsConstructor;
+import org.apache.commons.io.IOUtils;
 import org.bson.Document;
+import org.bson.types.ObjectId;
 import org.jsoup.Jsoup;
 import org.jsoup.select.Elements;
-import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -23,13 +32,34 @@ import java.util.stream.Collectors;
 
 import static com.mongodb.client.model.Filters.*;
 import static irysc.gachesefid.Main.GachesefidApplication.*;
+import static irysc.gachesefid.Utility.FileUtils.uploadDir;
+import static irysc.gachesefid.Utility.FileUtils.uploadDir_dev;
 import static irysc.gachesefid.Utility.StaticValues.*;
 
 @Component
+@RequiredArgsConstructor
 public class Scheduler {
 
-    @Autowired
-    private GeneralCacheService generalCacheService;
+    @Value(value = "${static.server.url}")
+    private String STATIC_SERVER_URL;
+
+    @Value(value = "${video.server.url}")
+    private String VIDEO_SERVER_URL;
+
+    @Value(value = "${ffmpeg.command}")
+    private String FFMPEG_COMMAND;
+
+    @Value(value = "${ffprobe.command}")
+    private String FFPROBE_COMMAND;
+
+    @Value(value = "${front_address}")
+    private String FRONT_ADDRESS;
+
+    @Value(value = "${transfer.free-content-session-to-videos.job.enable}")
+    private Boolean transferFreeContentSessionToVideosJobEnable;
+
+    private final GeneralCacheService generalCacheService;
+    private final VideoRepository videoRepository;
 
     private final static String RSS_URL = "https://www.irysc.com/category/irysc-news/gachesefid/feed";
 
@@ -53,7 +83,7 @@ public class Scheduler {
                         org.jsoup.nodes.Document html = Jsoup.parse(contents.get(idx));
                         Elements elements = html.getElementsByTag("img");
 
-                        if(elements.size() > 0)
+                        if (elements.size() > 0)
                             img = elements.get(0).attr("src");
                         idx++;
                     }
@@ -78,7 +108,7 @@ public class Scheduler {
             rssRepository.deleteMany(eq("date", today));
             rssRepository.insertOne(new Document("news", news).append("today", today));
 
-        }  catch (Exception e) {
+        } catch (Exception e) {
             e.printStackTrace();
         }
     }
@@ -121,5 +151,212 @@ public class Scheduler {
                         )
                 )
         ));
+    }
+
+    @Scheduled(cron = "0 */1 * * * ?")
+    public void transferFreeVideos() {
+        if (!transferFreeContentSessionToVideosJobEnable) return;
+
+        ArrayList<Document> docs = contentRepository.find(
+                eq("sessions.price", 0),
+                new BasicDBObject("tags", 1)
+                        .append("sessions", 1)
+                        .append("teacher", 1)
+                        .append("title", 1)
+                        .append("description", 1)
+                        .append("img", 1)
+                        .append("slug", 1)
+                        .append("users", 1)
+        );
+
+        ArrayList<Document> existVideos = videoRepository.find(null, null);
+        List<String> existVideosName =
+                existVideos.stream()
+                        .map(document -> document.getString("title"))
+                        .collect(Collectors.toList());
+
+        ObjectId adminId =
+                userRepository.findOne(eq("accesses", "admin"), JUST_ID)
+                        .getObjectId("_id");
+
+        for (Document content : docs) {
+            content.getList("sessions", Document.class)
+                    .stream()
+                    .filter(session ->
+                            session.get("price", Number.class).intValue() == 0 &&
+                                    session.getBoolean("visibility") &&
+                                    session.containsKey("chunk_at") &&
+                                    session.get("chunk_at") != null
+                    )
+                    .forEach(session -> {
+                        String videoTitle = content.get("title").toString().concat(" - ").concat(session.get("title").toString());
+                        boolean skipProcessVideo = existVideosName.contains(videoTitle);
+
+                        Double duration = null;
+                        String filename = session.getString("video").split("\\.mp4")[0];
+
+                        Document newDoc;
+                        if (skipProcessVideo) {
+                            newDoc = existVideos
+                                    .stream()
+                                    .filter(document -> document.getString("title").equals(videoTitle))
+                                    .findFirst()
+                                    .get();
+                            duration = newDoc.containsKey("duration")
+                                    ? newDoc.get("duration", Number.class).doubleValue()
+                                    : 0
+                            ;
+                        } else {
+                            newDoc = new Document();
+                        }
+
+                        ProcessBuilder processBuilder;
+                        System.out.println("skipProcessVideo is " + skipProcessVideo);
+                        if (!skipProcessVideo ||
+                                !newDoc.containsKey("pic") ||
+                                newDoc.get("pic") == null ||
+                                newDoc.get("pic").toString().isEmpty()
+                        ) {
+                            System.out.println("start FFMpeg for pic");
+                            processBuilder = new ProcessBuilder(
+                                    FFMPEG_COMMAND,
+                                    "-ss",
+                                    "10",
+                                    "-i",
+                                    VIDEO_SERVER_URL + "videos/" + filename + "/playlist.m3u8",
+                                    "-vframes",
+                                    "1",
+                                    "-q:v",
+                                    "2",
+                                    DEV_MODE
+                                            ? uploadDir_dev + VideoRepository.FOLDER + "/" + filename + ".jpg"
+                                            : uploadDir + VideoRepository.FOLDER + "/" + filename + ".jpg"
+                            );
+
+                            processBuilder.redirectErrorStream(true);
+                            try {
+                                Process p = processBuilder.start();
+                                readProcessOutput(p.getInputStream());
+                                System.out.println("Success extract pic");
+                            } catch (Exception x) {
+                                System.out.println(x.getMessage());
+                                x.printStackTrace();
+                            }
+                        }
+
+                        if (!skipProcessVideo ||
+                                !newDoc.containsKey("duration") ||
+                                newDoc.get("duration") == null ||
+                                newDoc.get("duration", Number.class).intValue() == 0
+                        ) {
+                            System.out.println("start FFProbe for duration");
+                            processBuilder = new ProcessBuilder(
+                                    FFPROBE_COMMAND,
+                                    "-i",
+                                    VIDEO_SERVER_URL + "videos/" + filename + "/playlist.m3u8",
+                                    "-v",
+                                    "quiet",
+                                    "-show_entries",
+                                    "format=duration",
+                                    "-of",
+                                    "csv=p=0"
+                            );
+
+                            processBuilder.redirectErrorStream(true);
+                            try {
+                                Process p = processBuilder.start();
+                                BufferedReader reader =
+                                        new BufferedReader(new InputStreamReader(p.getInputStream()));
+
+                                String line = reader.readLine();
+                                p.waitFor();
+
+                                String result = line != null ? line.trim() : null;
+                                System.out.println("result of process is " + result);
+                                duration = result == null
+                                        ? null
+                                        : Double.parseDouble(result);
+                            } catch (Exception x) {
+                                System.out.println(x.getMessage());
+                                x.printStackTrace();
+                            }
+                        }
+
+                        System.out.println("Insert/updating");
+                        if (!skipProcessVideo) {
+                            newDoc.put("title", videoTitle);
+                            newDoc.put("tags", content.getList("tags", String.class));
+                            newDoc.put("pic", STATIC_SERVER_URL + VideoRepository.FOLDER + "/" + filename + ".jpg");
+                            newDoc.put("link", VIDEO_SERVER_URL + "videos/" + session.getString("video").split("\\.mp4")[0] + "/playlist.m3u8");
+                            newDoc.put("priority", 20);
+                            newDoc.put("visibility", true);
+                            newDoc.put("special", false);
+                            newDoc.put("likes", 0);
+                            newDoc.put("dis_likes", 0);
+                            newDoc.put("seen", content.getList("users", Document.class).size());
+                            newDoc.put("distinct_seen", 0);
+                            newDoc.put("author", content.getString("teacher"));
+                            newDoc.put("created_at", session.getLong("chunk_at"));
+                            newDoc.put("created_by", adminId);
+                        }
+
+                        if (duration != null)
+                            System.out.println("int value of duration is " + duration.intValue());
+
+                        newDoc.put("duration", duration == null ? 0 : duration.intValue());
+                        newDoc.put("slug", content.get("title").toString()
+                                .concat("-")
+                                .concat(session.get("title").toString())
+                                .replaceAll("\\s+", "-")
+                                .replaceAll("-+", "-"));
+
+                        newDoc.put("caption", session.getString("description")
+                                .concat(String.format(
+                                        "<a style='%s' target='_blank' href='%s'>",
+                                        "min-width: 200px;" +
+                                                "width: 160px;" +
+                                                "padding: 5px 15px;" +
+                                                "background: var(--COLOR_PRIMARY) !important;" +
+                                                "background-color: var(--COLOR_PRIMARY) !important;" +
+                                                "text-decoration: none;" +
+                                                "color: var(--COLOR_PRIMARY_CONTENT) !important;" +
+                                                "text-align: center;" +
+                                                "text-decoration: none !important;" +
+                                                "border-radius: 4px;" +
+                                                "font-size: 12px;" +
+                                                "border: none;" +
+                                                "cursor: pointer;",
+                                        FRONT_ADDRESS + "packages/" + content.getString("slug")
+                                ))
+                                .concat("مشاهده جزئیات دوره")
+                                .concat("</a>")
+                                .concat("<p style='font-size: 16px; font-weight: bold; text-decoration: underline; color: goldenrod;'>اطلاعات دوره ")
+                                .concat(content.getString("title"))
+                                .concat("</p>")
+                                .concat("<br />")
+                                .concat(content.getString("description"))
+                                .concat("<br />")
+                        );
+
+                        if (skipProcessVideo) {
+                            System.out.println("replacing " + newDoc.getObjectId("_id"));
+                            System.out.println("duration is " + newDoc.get("duration"));
+                            videoRepository.replaceOneWithoutClearCache(newDoc.getObjectId("_id"), newDoc);
+                        } else {
+                            System.out.println("inserting new video record");
+                            videoRepository.insertOne(newDoc);
+                        }
+                    });
+        }
+    }
+
+    public static String readProcessOutput(InputStream inputStream) {
+        try {
+            return IOUtils.toString(inputStream, String.valueOf(StandardCharsets.UTF_8));
+        } catch (IOException e) {
+            e.printStackTrace();
+        }
+
+        return "err";
     }
 }

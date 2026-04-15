@@ -219,19 +219,32 @@ public class PackageController {
             {"default", "#ffefce"},
     }).collect(Collectors.toMap(data -> data[0], data -> data[1]));
 
-    public static String getPackages(List<String> accesses, ObjectId userId,
-                                     ObjectId gradeId, ObjectId lessonId, ObjectId id,
-                                     ObjectId quizIdFilter
+    public static String getPackages(
+            List<String> accesses, ObjectId userId,
+            ObjectId gradeId, ObjectId lessonId, ObjectId id,
+            ObjectId quizIdFilter, String quizSlug
     ) {
         boolean isOnlineStanding = false;
-        if (quizIdFilter != null) {
-            Document quiz = iryscQuizRepository.findById(quizIdFilter);
+        if (quizIdFilter != null || quizSlug != null) {
+            Document quiz = quizIdFilter != null
+                    ? iryscQuizRepository.findById(quizIdFilter)
+                    : iryscQuizRepository.findOne(eq("title", quizSlug.replaceAll("_", " ")), null);
+
             if (quiz == null) {
-                quiz = openQuizRepository.findById(quizIdFilter);
+                quiz = quizIdFilter != null
+                        ? openQuizRepository.findById(quizIdFilter)
+                        : openQuizRepository.findOne(eq("title", quizSlug.replaceAll("_", " ")), null)
+                ;
                 if (quiz == null) {
-                    quiz = onlineStandQuizRepository.findById(quizIdFilter);
+                    quiz = quizIdFilter != null
+                            ? onlineStandQuizRepository.findById(quizIdFilter)
+                            : onlineStandQuizRepository.findOne(eq("title", quizSlug.replaceAll("_", " ")), null)
+                    ;
                     if (quiz == null) {
-                        quiz = escapeQuizRepository.findById(quizIdFilter);
+                        quiz = quizIdFilter != null
+                                ? escapeQuizRepository.findById(quizIdFilter)
+                                : escapeQuizRepository.findOne(eq("title", quizSlug.replaceAll("_", " ")), null)
+                        ;
                         if (quiz == null)
                             return JSON_NOT_VALID_PARAMS;
                     } else
@@ -291,9 +304,11 @@ public class PackageController {
                     eq("lesson_id", lessonId)
             ));
 
-        ArrayList<Document> packages = quizIdFilter != null ? new ArrayList<>() : packageRepository.find(
-                and(filters), null, Sorts.ascending("priority")
-        );
+        ArrayList<Document> packages = quizIdFilter != null || quizSlug != null
+                ? new ArrayList<>()
+                : packageRepository.find(
+                        and(filters), null, Sorts.ascending("priority")
+                );
 
         JSONArray jsonArray = new JSONArray();
         ArrayList<String> tags = new ArrayList<>();
@@ -492,6 +507,10 @@ public class PackageController {
 
                 if (quizIdFilter != null)
                     filtersForQuizzes.add(eq("_id", quizIdFilter));
+                else if(quizSlug != null)
+                    filtersForQuizzes.add(
+                            eq("title", quizSlug.replaceAll("_", " "))
+                    );
 
                 filtersForQuizzes.add(or(
                         exists("end_registry", false),
@@ -520,6 +539,11 @@ public class PackageController {
 
                     if (quizIdFilter != null)
                         openQuizFilter.add(eq("_id", quizIdFilter));
+                    else if(quizSlug != null) {
+                        openQuizFilter.add(
+                                eq("title", quizSlug.replaceAll("_", " "))
+                        );
+                    }
 
                     if (userId != null)
                         openQuizFilter.add(nin("students._id", userId));
@@ -535,6 +559,11 @@ public class PackageController {
 
                     if (quizIdFilter != null)
                         onlineStandingQuizFilter.add(eq("_id", quizIdFilter));
+                    else if(quizSlug != null) {
+                        onlineStandingQuizFilter.add(
+                                eq("title", quizSlug.replaceAll("_", " "))
+                        );
+                    }
 
                     docs.addAll(onlineStandQuizRepository.find(
                             and(onlineStandingQuizFilter), null, Sorts.ascending("priority")
@@ -547,7 +576,6 @@ public class PackageController {
                     docs.addAll(openQuizRepository.find(
                             and(openQuizFilter), null, Sorts.ascending("priority")
                     ));
-
                 }
 
                 for (Document doc : docs) {

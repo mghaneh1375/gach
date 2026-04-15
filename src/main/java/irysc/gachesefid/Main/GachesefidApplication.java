@@ -47,7 +47,7 @@ import static irysc.gachesefid.Utility.Utility.printException;
 @ComponentScan({"irysc.gachesefid.Routes", "irysc.gachesefid.Validator",
         "irysc.gachesefid.Security", "irysc.gachesefid.Service",
         "irysc.gachesefid.Controllers", "irysc.gachesefid.adaptor",
-        "irysc.gachesefid.schedule"
+        "irysc.gachesefid.schedule", "irysc.gachesefid.DB"
 })
 @EntityScan("irysc.gachesefid.Service")
 @Configuration
@@ -315,7 +315,6 @@ public class GachesefidApplication implements WebMvcConfigurer {
 
     @Bean
     public OpenAPI openAPI() {
-
         return new OpenAPI().addSecurityItem(new SecurityRequirement().
                         addList("Bearer Authentication"))
                 .components(new Components().addSecuritySchemes

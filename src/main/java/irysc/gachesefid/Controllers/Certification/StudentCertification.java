@@ -103,9 +103,7 @@ public class StudentCertification {
     }
 
     public static File issueMyCert(ObjectId certId, String NID) {
-
         Document certificate = certificateRepository.findById(certId);
-
         if (certificate == null || !certificate.getBoolean("visibility"))
             return null;
 

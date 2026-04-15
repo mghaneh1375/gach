@@ -12,13 +12,18 @@ import irysc.gachesefid.Security.JwtTokenFilter;
 import irysc.gachesefid.Security.MyUserDetailsService;
 import irysc.gachesefid.Service.UserService;
 import irysc.gachesefid.Utility.Authorization;
+import lombok.AllArgsConstructor;
+import lombok.NoArgsConstructor;
+import lombok.RequiredArgsConstructor;
 import org.bson.Document;
 import org.bson.types.ObjectId;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import javax.servlet.http.HttpServletRequest;
-import java.util.*;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
 import java.util.stream.Collectors;
 
 import static irysc.gachesefid.Main.GachesefidApplication.userRepository;
@@ -28,10 +33,8 @@ public class Router {
 
     @Autowired
     private JwtTokenFilter jwtTokenFilter;
-
     @Autowired
     private UserService userService;
-
     @Autowired
     private MyUserDetailsService myUserDetailsService;
 
@@ -75,6 +78,29 @@ public class Router {
         }
 
         throw new UnAuthException("Token is not valid");
+    }
+
+    protected ObjectId getUserIdIfLogin(HttpServletRequest request
+    ) throws UnAuthException {
+        String bearerToken = request.getHeader("Authorization");
+        if (bearerToken != null && bearerToken.startsWith("Bearer ")) {
+            String token = bearerToken.substring(7);
+            Claims claims;
+
+            try {
+                claims = Jwts.parser()
+                        .setSigningKey(myUserDetailsService.getSharedKeyBytes())
+                        .parseClaimsJws(token)
+                        .getBody();
+
+                if(claims == null || !claims.containsKey("id"))
+                    throw new UnAuthException("Token is not valid");
+                return new ObjectId(claims.get("id").toString());
+            } catch (Exception x) {
+                throw new UnAuthException("token is invalid");
+            }
+        }
+        return null;
     }
 
     public class UserTokenInfo {

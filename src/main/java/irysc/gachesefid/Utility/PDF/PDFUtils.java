@@ -57,7 +57,7 @@ public class PDFUtils {
             PDRectangle mediaBox = page.getMediaBox();
 
             myShowText(bidiReorder("برنامه مشاوره هفتگی دانش آموز: " +
-                    student.getString("first_name") + " " + student.getString("last_name")),
+                            student.getString("first_name") + " " + student.getString("last_name")),
                     contentStream, mediaBox, 10, 20, -1, false
             );
 
@@ -73,12 +73,11 @@ public class PDFUtils {
             StringBuilder allAdvisors = new StringBuilder();
             boolean first = true;
 
-            for(ObjectId advisorId : advisors.keySet()) {
-                if(first) {
+            for (ObjectId advisorId : advisors.keySet()) {
+                if (first) {
                     first = false;
                     allAdvisors.append(advisors.get(advisorId));
-                }
-                else {
+                } else {
                     allAdvisors.append(" - ").append(advisors.get(advisorId));
                 }
             }
@@ -90,7 +89,7 @@ public class PDFUtils {
             String pic = "irysc.png";
             File logo = new File(FileUtils.uploadDir_dev + "certificationsPDF/" + pic);
 
-            if(logo.exists()) {
+            if (logo.exists()) {
 
                 PDImageXObject avatar = PDImageXObject.createFromFileByExtension(logo, document);
                 BufferedImage bimg = ImageIO.read(logo);
@@ -118,7 +117,7 @@ public class PDFUtils {
                 String dayStr = getWeekDay(day.getInteger("day"));
                 String date;
 
-                if(i % 2 == 1) {
+                if (i % 2 == 1) {
 
                     PDExtendedGraphicsState graphicsState = new PDExtendedGraphicsState();
                     graphicsState.setNonStrokingAlphaConstant(0.3f);
@@ -158,12 +157,12 @@ public class PDFUtils {
                 List<Document> schedules = day.getList("items", Document.class);
                 schedules.sort(Comparator.comparingInt(o -> Integer.parseInt(o.getOrDefault("start_at", "23:59").toString().replace(":", ""))));
 
-                for(Document item : schedules) {
+                for (Document item : schedules) {
 
                     int localMarginTop = marginTop - 10;
                     int right = (130 + idx * 90 + calcWord(item.getString("lesson")));
 
-                    if(!addedCols.contains(idx)) {
+                    if (!addedCols.contains(idx)) {
                         addedCols.add(idx);
                         contentStream.setStrokingColor(Color.BLACK);
                         contentStream.setLineWidth((float) 0.4);
@@ -172,7 +171,7 @@ public class PDFUtils {
                     }
 
                     myShowText(bidiReorder(
-                            item.getString("lesson")),
+                                    item.getString("lesson")),
                             contentStream, mediaBox, 7, localMarginTop,
                             right, false);
 
@@ -195,7 +194,7 @@ public class PDFUtils {
 
                     localMarginTop += 12;
 
-                    if(item.containsKey("start_at")) {
+                    if (item.containsKey("start_at")) {
 
                         right = (130 + idx * 90 + calcWord("زمان آعاز: " + item.getString("start_at")));
                         String tmp = item.getString("start_at");
@@ -209,7 +208,7 @@ public class PDFUtils {
                         localMarginTop += 12;
                     }
 
-                    if(item.containsKey("additional_label")) {
+                    if (item.containsKey("additional_label")) {
 
                         right = (130 + idx * 90 + calcWord(item.getString("additional_label") + ": " + item.getInteger("additional")));
 
@@ -223,7 +222,7 @@ public class PDFUtils {
 
                     String advisor;
 
-                    if(advisors.containsKey(item.getObjectId("advisor_id")))
+                    if (advisors.containsKey(item.getObjectId("advisor_id")))
                         advisor = advisors.get(item.getObjectId("advisor_id"));
                     else {
                         Document advisorDoc = userRepository.findById(item.getObjectId("advisor_id"));
@@ -263,8 +262,7 @@ public class PDFUtils {
             document.close();
 
             return new File(filename);
-        }
-        catch (Exception x) {
+        } catch (Exception x) {
             x.printStackTrace();
         }
 
@@ -303,10 +301,10 @@ public class PDFUtils {
 
             int w = (int) (mediaBox.getWidth() - 40 - tempSpaceWidth);
 
-            if(pic != null) {
+            if (pic != null) {
 
                 File avatarF = new File(pic);
-                if(avatarF.exists()) {
+                if (avatarF.exists()) {
                     PDImageXObject avatar = PDImageXObject.createFromFileByExtension(avatarF, document);
                     BufferedImage bimg = ImageIO.read(avatarF);
                     int wA = 60;
@@ -334,12 +332,12 @@ public class PDFUtils {
             myShowText(bidiReorder("بسم الله الرحمن الرحیم"), contentStream, mediaBox, 12, 50, -1, true);
             myShowText(bidiReorder(" نام آزمون: " + quiz.getString("title")), contentStream, mediaBox, 8, marginTopHeader, marginRightHeader, false);
 
-            if(schoolName != null) {
+            if (schoolName != null) {
                 marginRightHeader += 130;
                 myShowText(bidiReorder(" نام مدرسه: " + schoolName), contentStream, mediaBox, 8, marginTopHeader, marginRightHeader, false);
             }
 
-            if(quiz.containsKey("start")) {
+            if (quiz.containsKey("start")) {
                 marginRightHeader += 190;
                 myShowText(bidiReorder(" تاریخ برگزاری: " + Utility.getSolarDate(quiz.getLong("start"))), contentStream, mediaBox, 8, marginTopHeader, marginRightHeader, false);
             }
@@ -350,14 +348,14 @@ public class PDFUtils {
 
 
             int i = 1;
-            for(String file : files) {
+            for (String file : files) {
 
                 File f = new File(file);
                 BufferedImage bimg = ImageIO.read(f);
 
                 int h = w * bimg.getHeight() / bimg.getWidth();
 
-                if(marginTop + h + 20 > totalH) {
+                if (marginTop + h + 20 > totalH) {
 
                     contentStream.close();
 
@@ -389,7 +387,7 @@ public class PDFUtils {
 
                 i++;
 
-                if(first)
+                if (first)
                     first = false;
                 else {
                     contentStream.setStrokingColor(Color.BLACK);
@@ -405,18 +403,18 @@ public class PDFUtils {
             document.close();
 
             return new File(filename);
-        }
-        catch (Exception x) {
+        } catch (Exception x) {
             printException(x);
             return null;
         }
 
     }
 
-    public static File getCertificate(List<Document> params, List<String> values,
-                                      String img, boolean isLandscape,
-                                      int qrX, int qrY, int qrSize, String certId, String NID) {
-
+    public static File getCertificate(
+            List<Document> params, List<String> values,
+            String img, boolean isLandscape,
+            int qrX, int qrY, int qrSize, String certId, String NID
+    ) {
         PDDocument document = new PDDocument();
         try {
             farsiFont = PDType0Font.load(document, new File(baseDir + "IRANSansWeb.ttf"));
@@ -432,7 +430,6 @@ public class PDFUtils {
         document.addPage(page);
 
         try {
-
             PDPageContentStream contentStream = new PDPageContentStream(document, page, false, true, true);
             PDRectangle mediaBox = page.getMediaBox();
 
@@ -442,9 +439,8 @@ public class PDFUtils {
             contentStream.drawImage(image, 0, 0, mediaBox.getWidth(), mediaBox.getHeight());
 
             //28, 150, true
-            for(int i = 0; i < params.size(); i++) {
-
-                if(params.get(i).containsKey("is_center"))
+            for (int i = 0; i < params.size(); i++) {
+                if (params.get(i).containsKey("is_center"))
                     myShowTextCenterWithOffsetFarsi(bidiReorder(values.get(i)),
                             contentStream, mediaBox,
                             params.get(i).getInteger("font_size"),
@@ -462,18 +458,15 @@ public class PDFUtils {
                     );
             }
 
-//            drawQR(document, contentStream, (int) (mediaBox.getWidth() - qrX), qrY, Math.max(qrSize, 100), qrSize, "https://e.irysc.com/checkCert/" + certId + "/" + NID);
+            drawQR(document, contentStream, (int) (mediaBox.getWidth() - qrX), qrY, Math.max(qrSize, 100), qrSize, "https://e.irysc.com/checkCert/" + certId + "/" + NID);
             contentStream.close();
-
             String filename = baseDir + "exam.pdf";
 
             document.save(filename);
             document.close();
 
             return new File(filename);
-
-        }
-        catch (Exception x) {
+        } catch (Exception x) {
             printException(x);
             return null;
         }

@@ -61,6 +61,7 @@ public class StaticValues {
 
     public final static int MAX_FILE_SIZE = ONE_MB * 6;
     public final static int MAX_ADV_FILE_SIZE = ONE_MB * 15;
+    public final static int MAX_VIDEO_FILE_SIZE = ONE_MB * 30;
     public final static int MAX_DAILY_ADV_FILE_SIZE = ONE_MB * 25;
     public final static int SKY_ROOT_SESSION_DURATION = 120;
 

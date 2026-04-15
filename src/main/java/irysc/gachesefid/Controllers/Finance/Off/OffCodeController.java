@@ -308,18 +308,15 @@ public class OffCodeController {
         JSONArray jsonArray = new JSONArray();
 
         for (Row row : rows) {
-
             rowIdx++;
 
             try {
-
                 if (row.getLastCellNum() < 1) {
                     excepts.put(rowIdx);
                     continue;
                 }
 
                 jsonArray.put(row.getCell(1).getStringCellValue());
-
             } catch (Exception x) {
                 printException(x);
                 excepts.put(rowIdx);

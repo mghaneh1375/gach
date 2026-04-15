@@ -2,13 +2,18 @@ package irysc.gachesefid.Utility.PDF;
 
 import com.ibm.icu.text.Bidi;
 import irysc.gachesefid.Utility.FileUtils;
+import net.glxn.qrgen.javase.QRCode;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPageContentStream;
 import org.apache.pdfbox.pdmodel.common.PDRectangle;
 import org.apache.pdfbox.pdmodel.font.PDFont;
 import org.apache.pdfbox.pdmodel.graphics.image.PDImageXObject;
 
+import javax.imageio.ImageIO;
 import java.awt.*;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.File;
 import java.io.IOException;
 
 import static irysc.gachesefid.Utility.StaticValues.DEV_MODE;
@@ -39,46 +44,47 @@ public class Common {
 //
 //            contentStream.drawImage(image2, 20, mediaBox.getUpperRightY() - 60, 98, 45);
 
-        } catch (Exception ignore) {}
+        } catch (Exception ignore) {
+        }
     }
-//
-//    static void drawQR(PDDocument document,
-//                       PDPageContentStream contentStream,
-//                       int sx, int sy, int w, int w2,
-//                       String validateUrl) {
-//
-//        try {
-//
-//            ByteArrayOutputStream stream = QRCode
-//                    .from(validateUrl)
-//                    .withSize(w, w)
-//                    .stream();
-//
-//            ByteArrayInputStream bis = new ByteArrayInputStream(stream.toByteArray());
-//
-//            File outputFile = new File(baseDir + "image.jpg");
-//            ImageIO.write(ImageIO.read(bis), "jpg", outputFile);
-//
-//            PDImageXObject image3
-//                    = PDImageXObject.createFromFile(outputFile.getAbsolutePath(), document);
-//
-//            contentStream.drawImage(image3, sx, sy, w2, w2);
-//            outputFile.delete();
-//
-//        } catch (IOException e) {
-//            printException(e);
-//        }
-//    }
+
+    static void drawQR(
+            PDDocument document,
+            PDPageContentStream contentStream,
+            int sx, int sy, int w, int w2,
+            String validateUrl
+    ) {
+        try {
+            ByteArrayOutputStream stream = QRCode
+                    .from(validateUrl)
+                    .withSize(w, w)
+                    .stream();
+
+            ByteArrayInputStream bis = new ByteArrayInputStream(stream.toByteArray());
+
+            File outputFile = new File(baseDir + "image.jpg");
+            ImageIO.write(ImageIO.read(bis), "jpg", outputFile);
+
+            PDImageXObject image3
+                    = PDImageXObject.createFromFile(outputFile.getAbsolutePath(), document);
+
+            contentStream.drawImage(image3, sx, sy, w2, w2);
+            outputFile.delete();
+
+        } catch (IOException e) {
+            printException(e);
+        }
+    }
 
     static String convertEnToPrNum(String num) {
 
-        String[] arabicChars = new String[] {
-                "\u0660", "\u0661", "\u0662", "\u0663", "\u0664","\u0665", "\u0666", "\u0667", "\u0668", "\u0669"
+        String[] arabicChars = new String[]{
+                "\u0660", "\u0661", "\u0662", "\u0663", "\u0664", "\u0665", "\u0666", "\u0667", "\u0668", "\u0669"
         };
 
         StringBuilder newStr = new StringBuilder();
 
-        for(int i = 0; i < num.length(); i++) {
+        for (int i = 0; i < num.length(); i++) {
             newStr.append(arabicChars[Integer.parseInt(num.charAt(i) + "")]);
         }
 
@@ -97,18 +103,17 @@ public class Common {
         } catch (Exception ex) {
             System.out.println("HEY ERR");
             printException(ex);
-        }
-        finally {
+        } finally {
             try {
                 contentStream.endText();
+            } catch (Exception e) {
             }
-            catch (Exception e) {}
         }
     }
 
     static void myShowTextCenterWithOffsetFarsi(String text, PDPageContentStream contentStream,
-                           PDRectangle mediaBox, int fontSize, float marginTop,
-                           boolean isBold, float offsetRight) {
+                                                PDRectangle mediaBox, int fontSize, float marginTop,
+                                                boolean isBold, float offsetRight) {
         try {
             contentStream.beginText();
             contentStream.setFont((isBold) ? farsiFontBold : farsiFont, fontSize);
@@ -123,12 +128,11 @@ public class Common {
         } catch (Exception ex) {
             System.out.println("HEY ERR");
             printException(ex);
-        }
-        finally {
+        } finally {
             try {
                 contentStream.endText();
+            } catch (Exception e) {
             }
-            catch (Exception e) {}
         }
     }
 

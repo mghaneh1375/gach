@@ -91,6 +91,13 @@ public class WhiteList {
             "/advisor/public/getAllAdvisors",
             "/comment/public/**",
             "/quiz/manage/getDistinctTags",
-            "/admin/user/adminSignIn"
+            "/admin/user/adminSignIn",
+
+            "/public/video/list",
+            "/public/video/get/**",
+            "/public/video/setSeen/**",
+            "/public/video/distinctAuthors",
+            "/public/video/distinctTags",
+            "/public/video/getAdv",
     };
 }

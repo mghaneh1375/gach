@@ -9,12 +9,12 @@ import irysc.gachesefid.Validator.StrongJSONConstraint;
 import org.bson.types.ObjectId;
 import org.json.JSONArray;
 import org.json.JSONObject;
-import org.springframework.stereotype.Controller;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
 import javax.validation.constraints.NotBlank;
+import javax.validation.constraints.NotNull;
 
 import static irysc.gachesefid.Utility.StaticValues.JSON_NOT_VALID_PARAMS;
 
@@ -101,6 +101,17 @@ public class AdminCertificateAPIRoutes extends Router {
     ) {
         return AdminCertification.addUserToCert(null, certId, NID,
                 new JSONObject(jsonStr).getJSONArray("params")
+        );
+    }
+
+    @PostMapping(path = "/addBatchUserToCert/{certId}")
+    @ResponseBody
+    public String addBatchUserToCert(
+            @PathVariable @ObjectIdConstraint ObjectId certId,
+            @RequestBody @NotNull MultipartFile file
+    ) {
+        return AdminCertification.addBatchUserToCert(
+                certId, file
         );
     }
 

@@ -2,8 +2,10 @@ package irysc.gachesefid.Controllers.Certification;
 
 import irysc.gachesefid.DB.CertificateRepository;
 import irysc.gachesefid.Exception.InvalidFieldsException;
+import irysc.gachesefid.Utility.Excel;
 import irysc.gachesefid.Utility.FileUtils;
 import irysc.gachesefid.Utility.Utility;
+import org.apache.poi.ss.usermodel.Row;
 import org.bson.Document;
 import org.bson.types.ObjectId;
 import org.json.JSONArray;
@@ -154,13 +156,11 @@ public class AdminCertification {
     }
 
     public static String setImg(ObjectId certId, MultipartFile file) {
-
         Document certificate = certificateRepository.findById(certId);
-
         if (certificate == null)
             return JSON_NOT_VALID_ID;
 
-        String fileType = FileUtils.uploadImageFile(file);
+        String fileType = FileUtils.checkImageFile(file);
 
         if (fileType == null)
             return JSON_NOT_VALID_FILE;
@@ -183,7 +183,6 @@ public class AdminCertification {
     }
 
     public static void addUserToContentCert(ObjectId certId, JSONObject values) {
-
         Document cert = certificateRepository.findById(certId);
 
         if (cert == null)
@@ -203,9 +202,9 @@ public class AdminCertification {
             return;
 
         JSONArray neededValues = new JSONArray();
-        for(Document param : params) {
+        for (Document param : params) {
 
-            if(!values.has(param.getString("title")))
+            if (!values.has(param.getString("title")))
                 continue;
 
             neededValues.put(values.get(param.getString("title")));
@@ -220,9 +219,10 @@ public class AdminCertification {
         certificateRepository.replaceOne(cert.getObjectId("_id"), cert);
     }
 
-    public static String addUserToCert(Document cert, ObjectId certId,
-                                       String NID, JSONArray values) {
-
+    public static String addUserToCert(
+            Document cert, ObjectId certId,
+            String NID, JSONArray values
+    ) {
         boolean needUpdate = cert == null;
 
         if (cert == null)
@@ -252,6 +252,70 @@ public class AdminCertification {
         if (needUpdate)
             certificateRepository.replaceOne(cert.getObjectId("_id"), cert);
 
+        return JSON_OK;
+    }
+
+    public static String addBatchUserToCert(
+            ObjectId certId, MultipartFile file
+    ) {
+        Document cert = certificateRepository.findById(certId);
+        if (cert == null)
+            return JSON_NOT_VALID_ID;
+
+        if (cert.get("img") == null)
+            return Utility.generateErr("لطفا ابتدا تصویر تم گواهی را آپلود نمایید.");
+
+        String filename = FileUtils.uploadTempFile(file);
+        ArrayList<Row> rows = Excel.read(filename);
+        FileUtils.removeTempFile(filename);
+
+        if (rows == null)
+            return generateErr("File is not valid");
+
+        List<Document> users = cert.getList("users", Document.class);
+        List<Document> params = cert.getList("params", Document.class);
+
+        rows.remove(0);
+        int rowIdx = 0;
+
+        JSONArray excepts = new JSONArray();
+        for (Row row : rows) {
+            rowIdx++;
+
+            try {
+                if (row.getLastCellNum() < 1) {
+                    excepts.put(rowIdx);
+                    continue;
+                }
+
+                String nid = row.getCell(1).getStringCellValue();
+                if (Utility.searchInDocumentsKeyValIdx(users, "NID", nid) != -1) {
+                    excepts.put(rowIdx);
+                    continue;
+                }
+
+                List<String> paramsExcel = new ArrayList<>();
+                for(int j = 2; j < row.getLastCellNum(); j++) {
+                    paramsExcel.add(row.getCell(j).getStringCellValue());
+                }
+
+                if (paramsExcel.size() != params.size()) {
+                    excepts.put(rowIdx);
+                    continue;
+                }
+
+                users.add(new Document("NID", nid)
+                        .append("_id", new ObjectId())
+                        .append("created_at", System.currentTimeMillis())
+                        .append("params", paramsExcel)
+                );
+            } catch (Exception x) {
+                printException(x);
+                excepts.put(rowIdx);
+            }
+        }
+
+        certificateRepository.replaceOne(cert.getObjectId("_id"), cert);
         return JSON_OK;
     }
 

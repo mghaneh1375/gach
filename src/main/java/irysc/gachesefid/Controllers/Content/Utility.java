@@ -175,7 +175,7 @@ public class Utility {
         if (doc.containsKey("img"))
             jsonObject.put("img", STATICS_SERVER + ContentRepository.FOLDER + "/" + doc.get("img"));
 
-        if (!afterBuy && doc.containsKey("off")) {
+        if ((!afterBuy || isAdmin) && doc.containsKey("off")) {
             long curr = System.currentTimeMillis();
 
             if (doc.getLong("off_start") <= curr && doc.getLong("off_expiration") >= curr) {
