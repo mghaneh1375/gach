@@ -27,6 +27,10 @@ import javax.mail.internet.InternetAddress;
 import javax.mail.internet.MimeBodyPart;
 import javax.mail.internet.MimeMessage;
 import javax.mail.internet.MimeMultipart;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.ObjectInputStream;
+import java.io.ObjectOutputStream;
 import java.net.HttpURLConnection;
 import java.net.MalformedURLException;
 import java.net.URISyntaxException;
@@ -267,7 +271,6 @@ public class Utility {
                                   String token2, String token3,
                                   String template
     ) {
-
         if (DEV_MODE || KAVENEGAR_TOKEN == null)
             return true;
 
@@ -308,16 +311,6 @@ public class Utility {
         receptor = convertPersianDigits(receptor);
 
         try {
-
-//            HttpResponse<String> response = Unirest.post("https://panel.asanak.com/webservice/v1rest/msgstatus")
-//                    .queryString("username", "gachesefid")
-//                    .queryString("password", "9DGr7JwEUXLtyVee")
-//                    .queryString("msgid", "3376025189,3376025190,3376025191,3376025192") //"3375133058"
-//                    .header("content-type", "application/x-www-form-urlencoded")
-//                    .header("accept", "application/json")
-//                    .header("cache-control", "no-cache")
-//                    .asString();
-
             HttpResponse<String> response = Unirest.post(ASANAK_SMS_URL)
                     .queryString("username", ASANAK_USERNAME)
                     .queryString("password", ASANAK_PASSWORD)
@@ -354,23 +347,24 @@ public class Utility {
         receptor = convertPersianDigits(receptor);
 
         try {
-            JSONObject jsonObject = new JSONObject()
-                    .put("destination", receptor)
-                    .put("send_to_blacklist", 1)
-                    .put("template_id", templateId);
+            JSONObject body = new JSONObject();
+            body.put("username", ASANAK_USERNAME);
+            body.put("password", ASANAK_PASSWORD);
+            body.put("template_id", templateId);
+            body.put("destination", receptor);
+            body.put("send_to_blacklist", 1);
 
-            JSONObject params = new JSONObject();
-            for (PairValue p : paramsPair)
-                params.put(p.getKey().toString(), p.getValue());
-
-            jsonObject.put("parameters", params);
+            JSONObject paramsObj = new JSONObject();
+            for (PairValue p : paramsPair) {
+                paramsObj.put(p.getKey().toString(), p.getValue());
+            }
+            body.put("parameters", paramsObj);
 
             HttpResponse<String> response = Unirest.post(ASANAK_TEMPLATE_URL)
-                    .header("api_key", ASANAK_USERNAME)
-                    .header("api_secret", ASANAK_TOKEN)
-                    .header("accept", "application/json")
                     .header("Content-Type", "application/json")
-                    .body(jsonObject)
+                    .header("Accept", "application/json")
+                    .header("Cache-Control", "no-cache")
+                    .body(body.toString())
                     .asString();
 
             if (response != null)
@@ -691,10 +685,7 @@ public class Utility {
                 if (mailAttaches.containsKey(filename))
                     source = mailAttaches.get(filename);
                 else {
-                    String file = (DEV_MODE
-                            ? FileUtils.uploadDir_dev
-                            : FileUtils.uploadDir
-                    ) + "notifs/" + filename;
+                    String file = FileUtils.uploadDir + "notifs/" + filename;
                     source = new FileDataSource(file);
 
                     if (mailAttaches.keySet().size() >= 100)
@@ -1620,6 +1611,20 @@ public class Utility {
             return responseCode == 404;
         } catch (Exception ignore) {
             return true;
+        }
+    }
+
+    public static <T> List<T> deepCopy(List<T> original) {
+        try {
+            ByteArrayOutputStream baos = new ByteArrayOutputStream();
+            ObjectOutputStream oos = new ObjectOutputStream(baos);
+            oos.writeObject(original);
+
+            ByteArrayInputStream bais = new ByteArrayInputStream(baos.toByteArray());
+            ObjectInputStream ois = new ObjectInputStream(bais);
+            return (List<T>) ois.readObject();
+        } catch (Exception e) {
+            return null;
         }
     }
 }

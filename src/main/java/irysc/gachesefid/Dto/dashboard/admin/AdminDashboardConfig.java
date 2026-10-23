@@ -38,4 +38,13 @@ public class AdminDashboardConfig extends ConfigDto {
     @Builder.Default
     @NotNull
     private Boolean showTopLastWeekBestSellerContents = true;
+    @Builder.Default
+    @NotNull
+    private Boolean showTopVideos = true;
+    @Builder.Default
+    @NotNull
+    private Boolean showMostSeenVideos = true;
+    @Builder.Default
+    @NotNull
+    private Boolean showMostSeenVideosInLastWeek = true;
 }

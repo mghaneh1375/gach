@@ -43,6 +43,10 @@ public class ConfigDashboardService extends MyService {
         adminDashboardConfig.setShowLastNotifs(configDto.getShowLastNotifs());
         adminDashboardConfig.setShowDashboard(configDto.getShowDashboard());
 
+        adminDashboardConfig.setShowTopVideos(configDto.getShowTopVideos());
+        adminDashboardConfig.setShowMostSeenVideos(configDto.getShowMostSeenVideos());
+        adminDashboardConfig.setShowMostSeenVideosInLastWeek(configDto.getShowMostSeenVideosInLastWeek());
+
         save(configDoc, userId, adminDashboardConfig);
     }
 

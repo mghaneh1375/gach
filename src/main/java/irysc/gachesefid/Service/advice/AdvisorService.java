@@ -29,7 +29,7 @@ public class AdvisorService {
     public ResponseEntity<ResponseDto<List<AdvisorDigestInfoDto>>> getAllAdvisorsDigest() {
         return new ResponseEntity<>(
                 ResponseDto
-                        .builderList(AdvisorDigestInfoDto.class)
+                        .listBuilder(AdvisorDigestInfoDto.class)
                         .status("ok")
                         .data(userRepository.advisorsDigestInfo())
                         .build(),

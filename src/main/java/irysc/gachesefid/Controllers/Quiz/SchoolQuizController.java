@@ -761,9 +761,7 @@ public class SchoolQuizController {
 
         return new PairValue(
                 new File(
-                        DEV_MODE ?
-                                FileUtils.uploadDir_dev + HWRepository.FOLDER + "/" + splited[0] + ext :
-                                FileUtils.uploadDir + HWRepository.FOLDER + "/" + splited[0] + ext
+                        FileUtils.uploadDir + HWRepository.FOLDER + "/" + splited[0] + ext
                 ),
                 splited[0] + ext
         );

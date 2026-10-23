@@ -22,7 +22,7 @@ public class VideoEntity {
     private ObjectId id;
     private String title;
     private String slug;
-    private String author;
+    private List<String> author;
     private String caption;
     private List<String> tags;
     @JsonInclude(JsonInclude.Include.NON_NULL)

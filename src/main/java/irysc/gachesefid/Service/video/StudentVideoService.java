@@ -3,6 +3,7 @@ package irysc.gachesefid.Service.video;
 import com.mongodb.client.model.Sorts;
 import irysc.gachesefid.DB.*;
 import irysc.gachesefid.Dto.ResponseDto;
+import irysc.gachesefid.Dto.video.UserInfoDto;
 import irysc.gachesefid.Dto.video.VideoFilterDto;
 import irysc.gachesefid.Exception.InvalidFieldsException;
 import irysc.gachesefid.Exception.NotAccessException;
@@ -21,10 +22,11 @@ import org.springframework.stereotype.Service;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import static com.mongodb.client.model.Filters.*;
-import static irysc.gachesefid.Main.GachesefidApplication.contentConfigRepository;
+import static irysc.gachesefid.Main.GachesefidApplication.*;
 import static irysc.gachesefid.Utility.StaticValues.*;
 
 @Service
@@ -59,20 +61,20 @@ public class StudentVideoService {
                     .append("video_id", videoId);
         } else {
             totalRate -= doc.getBoolean("like_or_dis") ? 1 : -1;
-            if(doc.getBoolean("like_or_dis"))
-                video.put("likes", (Integer)video.getOrDefault("likes", 0) - 1);
+            if (doc.getBoolean("like_or_dis"))
+                video.put("likes", (Integer) video.getOrDefault("likes", 0) - 1);
             else
-                video.put("dis_likes", (Integer)video.getOrDefault("dis_likes", 0) - 1);
+                video.put("dis_likes", (Integer) video.getOrDefault("dis_likes", 0) - 1);
         }
 
         totalRate += likeOrDislike ? 1 : -1;
         doc.put("act_at", System.currentTimeMillis());
         doc.put("like_or_dis", likeOrDislike);
         video.put("rate", totalRate);
-        if(likeOrDislike)
-            video.put("likes", (Integer)video.getOrDefault("likes", 0) + 1);
+        if (likeOrDislike)
+            video.put("likes", (Integer) video.getOrDefault("likes", 0) + 1);
         else
-            video.put("dis_likes", (Integer)video.getOrDefault("dis_likes", 0) + 1);
+            video.put("dis_likes", (Integer) video.getOrDefault("dis_likes", 0) + 1);
 
         if (doc.containsKey("_id")) {
             videoLikesRepository.replaceOneWithoutClearCache(
@@ -142,7 +144,7 @@ public class StudentVideoService {
                         : filterDto.getOrderBy().equals(VideoOrderBy.SEEN)
                         ? Sorts.orderBy(Sorts.descending("seen"), Sorts.ascending("priority"))
                         : Sorts.orderBy(Sorts.descending("rate"), Sorts.ascending("priority")),
-                filterDto.getPageIndex() * VideoUtil.PUBLIC_PER_PAGE, VideoUtil.PUBLIC_PER_PAGE
+                filterDto.getPageIndex() * filterDto.getPerPage(), filterDto.getPerPage()
         );
 
         String dir = STATIC_SERVER_URL + VideoRepository.FOLDER + "/";
@@ -168,7 +170,7 @@ public class StudentVideoService {
         return ResponseEntity.ok()
                 .body(
                         ResponseDto
-                                .builderList(VideoEntity.class)
+                                .listBuilder(VideoEntity.class)
                                 .perPage(VideoUtil.PUBLIC_PER_PAGE)
                                 .data(videoEntities)
                                 .totalCount(
@@ -202,7 +204,7 @@ public class StudentVideoService {
         VideoEntity videoEntity =
                 VideoUtil.fullConvertDocToJson(video, STATIC_SERVER_URL + VideoRepository.FOLDER + "/");
 
-        if(userId != null) {
+        if (userId != null) {
             videoEntity.setIsBookmark(videoBookmarkRepository.exist(
                     and(
                             eq("user_id", userId),
@@ -234,11 +236,11 @@ public class StudentVideoService {
                 );
     }
 
-    public void setSeen(ObjectId userId, ObjectId videoId) throws NotAccessException {
+    public void setSeen(Object userId, ObjectId videoId) throws NotAccessException {
         Document video = videoRepository.findById(videoId);
-        checkAccess(userId, video);
+        if(userId instanceof ObjectId) checkAccess((ObjectId) userId, video);
 
-        if(userId != null) {
+        if (userId != null) {
             if (!videoSeenRepository.exist(
                     and(
                             eq("video_id", videoId),
@@ -313,7 +315,7 @@ public class StudentVideoService {
         return ResponseEntity.ok()
                 .body(
                         ResponseDto
-                                .builderList(String.class)
+                                .listBuilder(String.class)
                                 .status("ok")
                                 .data(
                                         jsonArray
@@ -331,7 +333,7 @@ public class StudentVideoService {
         return ResponseEntity.ok()
                 .body(
                         ResponseDto
-                                .builderList(String.class)
+                                .listBuilder(String.class)
                                 .status("ok")
                                 .data(
                                         jsonArray
@@ -342,5 +344,88 @@ public class StudentVideoService {
                                 )
                                 .build()
                 );
+    }
+
+    public ResponseEntity<ResponseDto<UserInfoDto>> userInfo(String author) {
+        Document teacherInfo = teacherBioRepository.findBySecKey(author.replace("-", " "));
+        Document userDoc = null;
+        if (teacherInfo != null && teacherInfo.containsKey("nid")) {
+            userDoc = userRepository.findBySecKey(teacherInfo.get("nid"));
+        }
+
+        long curr = System.currentTimeMillis();
+
+        String pic = userDoc == null
+                ? teacherInfo == null || !teacherInfo.containsKey("pic")
+                ? "https://statics.irysc.com/usersPic/1727418834607.png"
+                : teacherInfo.getString("pic")
+                : null;
+
+        if (pic == null && userDoc != null) {
+            if (userDoc.containsKey("avatar_id")) {
+                Document avatar = avatarRepository.findById(userDoc.getObjectId("avatar_id"));
+                if (avatar != null)
+                    pic = STATIC_SERVER_URL + UserRepository.FOLDER + "/" + avatar.getString("file");
+            } else {
+                pic = STATIC_SERVER_URL + UserRepository.FOLDER + "/" + userDoc.getString("pic");
+            }
+        }
+
+        List<String> jobs = new ArrayList<>() {{
+            add("مولف بسته\u200Cهای آموزشی");
+        }};
+
+        if (userDoc != null) {
+            if ((boolean) userDoc.getOrDefault("advice", false))
+                jobs.add("مشاور");
+            if ((boolean) userDoc.getOrDefault("teach", false))
+                jobs.add("مدرس");
+        }
+
+        return ResponseEntity.ok()
+                .body(
+                        ResponseDto
+                                .builder(UserInfoDto.class)
+                                .data(
+                                        UserInfoDto
+                                                .builder()
+                                                .jobs(jobs)
+                                                .age(userDoc == null || !userDoc.containsKey("birth_day")
+                                                        ? teacherInfo == null || !teacherInfo.containsKey("birth_day")
+                                                        ? null
+                                                        : (int) ((curr - teacherInfo.getLong("birth_day")) / ONE_YEAR_MIL_SEC)
+                                                        : Integer.valueOf((int) ((curr - userDoc.getLong("birth_day")) / ONE_YEAR_MIL_SEC))
+                                                )
+                                                .bio(userDoc == null || !userDoc.containsKey("bio")
+                                                        ? teacherInfo == null
+                                                        ? ""
+                                                        : teacherInfo.getOrDefault("bio", "").toString()
+                                                        : userDoc.getString("bio")
+                                                )
+                                                .pic(pic)
+                                                .studentsCount(
+                                                        userDoc == null ||
+                                                                (boolean) userDoc.getOrDefault("teach", false) ||
+                                                                (boolean) userDoc.getOrDefault("advice", false)
+                                                                ? null
+                                                                : advisorRequestsRepository.count(
+                                                                and(
+                                                                        eq("advisor_id", userDoc.getObjectId("_id")),
+                                                                        eq("answer", "accept")
+                                                                )
+                                                        )
+                                                )
+                                                .packagesCount(
+                                                        contentRepository.count(
+                                                                and(
+                                                                        regex("teacher", Pattern.compile(Pattern.quote(author.replace("-", " ")))),
+                                                                        eq("visibility", true)
+                                                                )
+                                                        )
+                                                )
+                                                .build()
+                                )
+                                .status("ok")
+                                .build());
     }
 }

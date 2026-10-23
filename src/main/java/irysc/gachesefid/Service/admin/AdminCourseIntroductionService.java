@@ -8,6 +8,7 @@ import irysc.gachesefid.Dto.courseIntroduction.SuggestionDto;
 import irysc.gachesefid.Exception.InvalidFieldsException;
 import irysc.gachesefid.Kavenegar.utils.PairValue;
 import irysc.gachesefid.Utility.Utility;
+import lombok.RequiredArgsConstructor;
 import org.bson.Document;
 import org.bson.types.ObjectId;
 import org.json.JSONArray;
@@ -27,6 +28,7 @@ import static irysc.gachesefid.Utility.StaticValues.JSON_OK;
 import static irysc.gachesefid.Utility.Utility.generateSuccessMsg;
 
 @Service
+@RequiredArgsConstructor
 public class AdminCourseIntroductionService {
 
     public String list() {
@@ -99,16 +101,21 @@ public class AdminCourseIntroductionService {
                                             ? 0
                                             : ((HashMap<String, Integer>) (generalCache.get("contentsPerCourse", HashMap.class))).getOrDefault(courseTitle, 0)
                             )
-                            .sessions(
-                                    generalCache == null || !generalCache.containsKey("sessionsPerCourse")
+                            .videos(
+                                    generalCache == null || !generalCache.containsKey("videosPerCourse")
                                             ? 0
-                                            : ((HashMap<String, Integer>) (generalCache.get("sessionsPerCourse", HashMap.class))).getOrDefault(courseTitle, 0)
+                                            : ((HashMap<String, Integer>) (generalCache.get("videosPerCourse", HashMap.class))).getOrDefault(courseTitle, 0)
                             )
                             .suggestions(suggestions)
-                            .quizzes(
-                                    generalCache == null || !generalCache.containsKey("quizzesPerCourse")
+                            .openQuizzes(
+                                    generalCache == null || !generalCache.containsKey("openQuizzesPerCourse")
                                             ? 0
-                                            : ((HashMap<String, Integer>) (generalCache.get("quizzesPerCourse", HashMap.class))).getOrDefault(courseTitle, 0)
+                                            : ((HashMap<String, Integer>) (generalCache.get("openQuizzesPerCourse", HashMap.class))).getOrDefault(courseTitle, 0)
+                            )
+                            .iryscQuizzes(
+                                    generalCache == null || !generalCache.containsKey("iryscQuizzesPerCourse")
+                                            ? 0
+                                            : ((HashMap<String, Integer>) (generalCache.get("iryscQuizzesPerCourse", HashMap.class))).getOrDefault(courseTitle, 0)
                             )
                             .questions(
                                     generalCache == null || !generalCache.containsKey("questionsPerCourse")

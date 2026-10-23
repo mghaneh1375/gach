@@ -2,13 +2,10 @@ package irysc.gachesefid.Controllers.RestController.video;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import irysc.gachesefid.Dto.ResponseDto;
-import irysc.gachesefid.Dto.dashboard.Advisor.ScheduleDigest;
-import irysc.gachesefid.Dto.video.SaveVideoDto;
-import irysc.gachesefid.Dto.video.VideoFilterDto;
+import irysc.gachesefid.Dto.video.*;
 import irysc.gachesefid.Exception.UnAuthException;
 import irysc.gachesefid.Routes.Router;
 import irysc.gachesefid.Service.admin.AdminVideoService;
-import irysc.gachesefid.Utility.Positive;
 import irysc.gachesefid.Validator.ObjectIdConstraint;
 import irysc.gachesefid.Validator.StrongJSONConstraint;
 import irysc.gachesefid.entity.video.VideoEntity;
@@ -26,6 +23,7 @@ import javax.servlet.http.HttpServletRequest;
 import javax.validation.Valid;
 import javax.validation.constraints.NotBlank;
 import javax.validation.constraints.NotNull;
+import java.io.IOException;
 import java.util.List;
 
 import static irysc.gachesefid.Main.GachesefidApplication.objectMapper;
@@ -51,7 +49,7 @@ public class AdminVideoController extends Router {
                     },
                     paramsType = {
                             String.class, String.class,
-                            String.class, String.class,
+                            JSONArray.class, String.class,
                             JSONArray.class, Number.class,
                             Boolean.class, Boolean.class
                     },
@@ -62,14 +60,31 @@ public class AdminVideoController extends Router {
                             String.class,
                     }
             ) @NotBlank String jsonStr,
-            @RequestPart(name = "image", required = false) MultipartFile image,
-            @RequestPart(name = "video", required = false) MultipartFile video
+            @RequestPart(name = "image", required = false) MultipartFile image
     ) throws UnAuthException, JsonProcessingException {
         return adminVideoService.save(
-                getUserId(request),
-                objectMapper.readValue(jsonStr, SaveVideoDto.class),
-                video, image
+                getUserId(request), objectMapper.readValue(jsonStr, SaveVideoDto.class),
+                image
         );
+    }
+
+    @PostMapping(value = "setVideo/{videoId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void setVideo(
+            @PathVariable @ObjectIdConstraint ObjectId videoId,
+            @RequestBody @NotNull @Valid UploadCompleteRequest request
+    ) {
+        adminVideoService.setVideo(videoId, request);
+    }
+
+    @PostMapping(value = "upload/chunk/{videoId}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void setVideo(
+            @PathVariable @ObjectIdConstraint ObjectId videoId,
+            @RequestParam("file") MultipartFile file,
+            @RequestParam("chunkIndex") int chunkIndex
+    ) throws IOException {
+        adminVideoService.upload(videoId, file, chunkIndex);
     }
 
     @PutMapping(value = "update/{id}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -86,7 +101,7 @@ public class AdminVideoController extends Router {
                     },
                     paramsType = {
                             String.class, String.class,
-                            String.class, String.class,
+                            JSONArray.class, String.class,
                             JSONArray.class, Number.class,
                             Boolean.class, Boolean.class
                     },
@@ -97,12 +112,11 @@ public class AdminVideoController extends Router {
                             String.class,
                     }
             ) @NotBlank String jsonStr,
-            @RequestPart(name = "image", required = false) MultipartFile image,
-            @RequestPart(name = "video", required = false) MultipartFile video
+            @RequestPart(name = "image", required = false) MultipartFile image
     ) throws UnAuthException, JsonProcessingException {
         return adminVideoService.update(id, getUserId(request),
                 objectMapper.readValue(jsonStr, SaveVideoDto.class),
-                video, image
+                image
         );
     }
 
@@ -120,5 +134,30 @@ public class AdminVideoController extends Router {
             @RequestBody @NotNull @Valid VideoFilterDto filterDto
     ) {
         return adminVideoService.list(filterDto);
+    }
+
+    @GetMapping(value = "/stats/{videoId}")
+    @ResponseBody
+    public ResponseEntity<ResponseDto<List<VideoStat>>> stats(
+            @PathVariable @ObjectIdConstraint ObjectId videoId,
+            @RequestParam(value = "from", required = false) Long from,
+            @RequestParam(value = "to", required = false) Long to
+    ) {
+        return adminVideoService.stats(videoId, from, to);
+    }
+
+    @GetMapping(value = "/total-stats")
+    @ResponseBody
+    public ResponseEntity<ResponseDto<List<VideoStat>>> stats(
+            @RequestParam(value = "from", required = false) Long from,
+            @RequestParam(value = "to", required = false) Long to
+    ) {
+        return adminVideoService.stats(null, from, to);
+    }
+
+    @GetMapping(value = "/report")
+    @ResponseBody
+    public ResponseEntity<ResponseDto<VideoReportDto>> report() {
+        return adminVideoService.report();
     }
 }

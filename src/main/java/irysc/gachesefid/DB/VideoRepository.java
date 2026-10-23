@@ -1,13 +1,23 @@
 package irysc.gachesefid.DB;
 
+import com.mongodb.client.model.*;
 import irysc.gachesefid.Main.GachesefidApplication;
 import irysc.gachesefid.Utility.FileUtils;
 import lombok.RequiredArgsConstructor;
 import org.bson.Document;
+import org.bson.conversions.Bson;
+import org.bson.types.ObjectId;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import javax.annotation.PostConstruct;
+
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Date;
+import java.util.List;
 
 import static com.mongodb.client.model.Filters.eq;
 
@@ -16,6 +26,7 @@ import static com.mongodb.client.model.Filters.eq;
 public class VideoRepository extends Common {
 
     public final static String FOLDER = "video_section";
+    public final static String CHUNK_FOLDER = "video_chunk/";
 
     @Value(value = "${static.server.url}")
     private String STATIC_SERVER_URL;

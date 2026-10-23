@@ -43,67 +43,82 @@ public class StudentContentController {
         if (nid != null && !irysc.gachesefid.Utility.Utility.validationNationalCode(nid))
             return generateErr("کد ملی وارد شده معتبر نمی باشد");
 
-        List<Document> docs = contentRepository.find(
-                regex("teacher", Pattern.compile(Pattern.quote(oldName))),
-                new BasicDBObject("teacher", 1).append("nids", 1)
-        );
-        List<WriteModel<Document>> writes = new ArrayList<>();
-        List<Object> ids = new ArrayList<>();
+        Document teacherBio = teacherBioRepository.findBySecKey(oldName);
 
-        for (Document doc : docs) {
-            String[] splited = doc.getString("teacher").split("__");
+        if(!Objects.equals(oldName, newName) ||
+                !Objects.equals(nid, teacherBio.getOrDefault("nid", ""))
+        ) {
+            List<Document> docs = contentRepository.find(
+                    regex("teacher", Pattern.compile(Pattern.quote(oldName))),
+                    new BasicDBObject("teacher", 1).append("nids", 1)
+            );
+            List<WriteModel<Document>> writes = new ArrayList<>();
+            List<Object> ids = new ArrayList<>();
 
-            if (!doc.containsKey("nids")) {
-                StringBuilder sb = new StringBuilder();
-                for (int i = 0; i < splited.length; i++) {
-                    if (i == 0)
-                        sb.append("*");
-                    else
-                        sb.append("__").append("*");
+            for (Document doc : docs) {
+                String[] splited = doc.getString("teacher").split("__");
+
+                if (!doc.containsKey("nids")) {
+                    StringBuilder sb = new StringBuilder();
+                    for (int i = 0; i < splited.length; i++) {
+                        if (i == 0)
+                            sb.append("*");
+                        else
+                            sb.append("__").append("*");
+                    }
+                    doc.put("nids", sb.toString());
                 }
-                doc.put("nids", sb.toString());
-            }
-            String[] nidSplited = doc.getString("nids").split("__");
+                String[] nidSplited = doc.getString("nids").split("__");
 
-            List<String> newList = new ArrayList<>();
-            List<String> nids = new ArrayList<>();
-            int idx = 0;
+                List<String> newList = new ArrayList<>();
+                List<String> nids = new ArrayList<>();
+                int idx = 0;
 
-            for (String itr : splited) {
-                if (itr.equals(oldName)) {
-                    newList.add(newName);
-                    nids.add(nid == null ? "*" : nid);
-                } else {
-                    newList.add(itr);
-                    nids.add(nidSplited[idx]);
+                for (String itr : splited) {
+                    if (itr.equals(oldName)) {
+                        newList.add(newName);
+                        nids.add(nid == null ? "*" : nid);
+                    } else {
+                        newList.add(itr);
+                        nids.add(nidSplited[idx]);
+                    }
+                    idx++;
                 }
-                idx++;
+
+                List<ObjectId> teacherIds = userRepository.find(in("NID",
+                                nids.stream().filter(s -> !s.equals("*")).distinct().collect(Collectors.toList())),
+                        JUST_ID
+                ).stream().map(document -> document.getObjectId("_id")).collect(Collectors.toList());
+
+                writes.add(new UpdateOneModel<>(
+                        eq("_id", doc.getObjectId("_id")),
+                        new BasicDBObject("$set", new BasicDBObject("teacher", String.join("__", newList))
+                                .append("nids", String.join("__", nids))
+                                .append("teacher_ids", teacherIds)
+                        )
+                ));
+                ids.add(doc.getObjectId("_id"));
             }
 
-            List<ObjectId> teacherIds = userRepository.find(in("NID",
-                            nids.stream().filter(s -> !s.equals("*")).distinct().collect(Collectors.toList())),
-                    JUST_ID
-            ).stream().map(document -> document.getObjectId("_id")).collect(Collectors.toList());
+            contentRepository.bulkWrite(writes);
+            contentRepository.clearBatchFromCache(ids);
+        }
 
-            writes.add(new UpdateOneModel<>(
-                    eq("_id", doc.getObjectId("_id")),
-                    new BasicDBObject("$set", new BasicDBObject("teacher", String.join("__", newList))
-                            .append("nids", String.join("__", nids))
-                            .append("teacher_ids", teacherIds)
-                    )
-            ));
-            ids.add(doc.getObjectId("_id"));
+        if(jsonObject.has("birthDay")) {
+            teacherBio.put("birth_day", jsonObject.getLong("birthDay"));
+        }
+
+        if(jsonObject.has("NID")) {
+            teacherBio.put("nid", jsonObject.get("NID"));
         }
 
         if (jsonObject.has("bio")) {
-            Document teacherBio = teacherBioRepository.findBySecKey(oldName);
             if (teacherBio != null) {
                 teacherBio.put("name", newName);
                 teacherBio.put("bio", jsonObject.getString("bio"));
                 teacherBioRepository.replaceOne(
                         eq("name", oldName), teacherBio
                 );
-                teacherBioRepository.clearFromCache(oldName);
             } else {
                 teacherBioRepository.insertOne(
                         new Document("name", newName)
@@ -111,8 +126,7 @@ public class StudentContentController {
                 );
             }
         }
-        contentRepository.bulkWrite(writes);
-        contentRepository.clearBatchFromCache(ids);
+
         return JSON_OK;
     }
 
@@ -144,43 +158,16 @@ public class StudentContentController {
     }
 
     public static String distinctTeachersForAdmin() {
-        List<Document> contents = contentRepository.find(null, new BasicDBObject("teacher", 1)
-                .append("nids", 1).append("teacher_bio", 1)
-        );
-
-        List<String> distinctTeachers = new ArrayList<>();
-        List<String> distinctNIDS = new ArrayList<>();
-        List<String> distinctBios = new ArrayList<>();
-        HashMap<String, String> teacherBios = new HashMap<>();
-
-        contents.forEach(content -> {
-            String[] splited = content.getString("teacher").split("__");
-            String[] nidSplited = content.getOrDefault("nids", "").toString().split("__");
-
-            for (int i = 0; i < splited.length; i++) {
-                if (distinctTeachers.contains(splited[i]))
-                    continue;
-                distinctTeachers.add(splited[i]);
-                distinctNIDS.add(nidSplited.length > i && !nidSplited[i].equals("*") ? nidSplited[i] : "");
-            }
-            if (splited.length > 0 && !teacherBios.containsKey(splited[0]) &&
-                    content.containsKey("teacher_bio") && !content.getString("teacher_bio").isEmpty()
-            )
-                teacherBios.put(splited[0], content.getString("teacher_bio"));
-        });
-        distinctTeachers.forEach(s -> {
-            Document teacherBio = teacherBioRepository.findBySecKey(s);
-            if (teacherBio != null)
-                distinctBios.add(teacherBio.getString("bio"));
-            else distinctBios.add(teacherBios.getOrDefault(s, ""));
-        });
-
         JSONArray jsonArray = new JSONArray();
-        for (int i = 0; i < distinctTeachers.size(); i++) {
+        ArrayList<Document> teachersBio = teacherBioRepository.find(null, null);
+        for (Document document : teachersBio) {
             jsonArray.put(new JSONObject()
-                    .put("teacher", distinctTeachers.get(i))
-                    .put("nid", distinctNIDS.get(i))
-                    .put("bio", distinctBios.get(i))
+                    .put("id", document.getObjectId("_id").toString())
+                    .put("teacher", document.getString("name"))
+                    .put("nid", document.getOrDefault("nid", ""))
+                    .put("bio", document.getOrDefault("bio", ""))
+                    .put("birthDay", document.getOrDefault("birth_day", ""))
+                    .put("pic", document.getOrDefault("pic", ""))
             );
         }
 
@@ -379,14 +366,20 @@ public class StudentContentController {
 
     public static String getMy(ObjectId userId) {
         JSONArray data = new JSONArray();
+        Long twoYearsAgo = System.currentTimeMillis() - ONE_YEAR_MIL_SEC * 2;
+
         ArrayList<Document> docs = contentRepository.find(
-                in("users._id", userId),
+                elemMatch("users", and(
+                        eq("_id", userId),
+                        gte("register_at", twoYearsAgo)
+                )),
                 CONTENT_DIGEST,
                 Sorts.descending("created_at")
         );
 
-        for (Document doc : docs)
+        for (Document doc : docs) {
             data.put(irysc.gachesefid.Controllers.Content.Utility.convertDigest(doc, false));
+        }
 
         return generateSuccessMsg("data", data);
     }
@@ -442,10 +435,13 @@ public class StudentContentController {
         Document stdDoc = null;
         ObjectId userId = user == null ? null : user.getObjectId("_id");
 
-        if (!isAdmin && userId != null)
+        if (!isAdmin && userId != null) {
             stdDoc = irysc.gachesefid.Utility.Utility.searchInDocumentsKeyVal(
                     content.getList("users", Document.class), "_id", userId
             );
+            if(stdDoc != null && stdDoc.getLong("register_at") < System.currentTimeMillis() - ONE_YEAR_MIL_SEC * 2)
+                stdDoc = null;
+        }
 
         try {
             return generateSuccessMsg("data", Utility.convert(

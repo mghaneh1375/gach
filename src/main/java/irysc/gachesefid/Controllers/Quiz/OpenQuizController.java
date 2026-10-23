@@ -3,6 +3,7 @@ package irysc.gachesefid.Controllers.Quiz;
 import com.mongodb.client.model.Sorts;
 import irysc.gachesefid.Exception.InvalidFieldsException;
 import org.bson.Document;
+import org.bson.conversions.Bson;
 import org.bson.types.ObjectId;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -10,8 +11,7 @@ import org.json.JSONObject;
 import java.util.*;
 import java.util.regex.Pattern;
 
-import static com.mongodb.client.model.Filters.exists;
-import static com.mongodb.client.model.Filters.regex;
+import static com.mongodb.client.model.Filters.*;
 import static irysc.gachesefid.Controllers.Quiz.Utility.checkFields;
 import static irysc.gachesefid.Main.GachesefidApplication.*;
 import static irysc.gachesefid.Utility.StaticValues.*;
@@ -128,16 +128,25 @@ public class OpenQuizController {
         return JSON_OK;
     }
 
-    public static String getAllForAdmin(String tag, Integer pageIndex, Integer pageSize) {
+    public static String getAllForAdmin(String tag, Integer pageIndex, Integer pageSize, String key) {
+        List<Bson> filters = new ArrayList<>();
+        filters.add(exists("_id"));
+        if(tag != null) {
+            filters.add(regex("tag", Pattern.compile(Pattern.quote(tag), Pattern.CASE_INSENSITIVE)));
+        }
+        if(key != null) {
+            filters.add(regex("title", Pattern.compile(Pattern.quote(key), Pattern.CASE_INSENSITIVE)));
+        }
+
         ArrayList<Document> quizzes = pageIndex != null && pageSize != null ?
                 openQuizRepository.findLimited(
-                        tag != null ? regex("tag", Pattern.compile(Pattern.quote(tag), Pattern.CASE_INSENSITIVE)) : exists("_id"),
+                        and(filters),
                         QUIZ_DIGEST, Sorts.ascending("created_at"),
                         (pageIndex - 1) * pageIndex,
                         pageSize
                 ) :
                 openQuizRepository.find(
-                        tag != null ? regex("tag", Pattern.compile(Pattern.quote(tag), Pattern.CASE_INSENSITIVE)) : null,
+                        and(filters),
                         QUIZ_DIGEST
                 );
         OpenQuiz openQuiz = new OpenQuiz();

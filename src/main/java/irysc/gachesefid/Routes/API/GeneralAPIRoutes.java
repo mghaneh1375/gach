@@ -14,6 +14,7 @@ import irysc.gachesefid.Controllers.Finance.TransactionController;
 import irysc.gachesefid.Controllers.Question.QuestionController;
 import irysc.gachesefid.Controllers.Quiz.QuizController;
 import irysc.gachesefid.Controllers.UserController;
+import irysc.gachesefid.DB.VideoRepository;
 import irysc.gachesefid.Dto.dashboard.Student.DashboardStatsDto;
 import irysc.gachesefid.Dto.ResponseDto;
 import irysc.gachesefid.Exception.InvalidFieldsException;
@@ -31,12 +32,14 @@ import irysc.gachesefid.Utility.Utility;
 import irysc.gachesefid.Validator.EnumValidator;
 import irysc.gachesefid.Validator.ObjectIdConstraint;
 import irysc.gachesefid.Validator.StrongJSONConstraint;
+import lombok.RequiredArgsConstructor;
 import org.apache.commons.io.IOUtils;
 import org.bson.Document;
 import org.bson.types.ObjectId;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.annotation.Validated;
@@ -61,22 +64,32 @@ import static irysc.gachesefid.Utility.Utility.getToday;
 @RestController
 @RequestMapping(path = "/general")
 @Validated
+@RequiredArgsConstructor
 public class GeneralAPIRoutes extends Router {
 
-    @Autowired
-    private DashboardService dashboardService;
+    private final DashboardService dashboardService;
+    private final AdminCourseIntroductionService adminCourseIntroductionService;
+    private final VideoRepository videoRepository;
 
-    @Autowired
-    private AdminCourseIntroductionService adminCourseIntroductionService;
 
     @PostMapping(value = "clearVideoCache/{contentId}")
-    @ResponseBody
-    public String clearVideoCache(HttpServletRequest request,
-                                  @PathVariable @ObjectIdConstraint ObjectId contentId
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void clearVideoCache(
+            HttpServletRequest request,
+            @PathVariable @ObjectIdConstraint ObjectId contentId
     ) throws NotAccessException, UnAuthException, NotActivateAccountException {
         getAdminPrivilegeUserVoid(request);
         contentRepository.clearFromCache(contentId);
-        return JSON_OK;
+    }
+
+    @PostMapping(value = "clearIndividualVideoCache/{videoId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void clearIndividualVideoCache(
+            HttpServletRequest request,
+            @PathVariable @ObjectIdConstraint ObjectId videoId
+    ) throws NotAccessException, UnAuthException, NotActivateAccountException {
+        getAdminPrivilegeUserVoid(request);
+        videoRepository.clearFromCache(videoId);
     }
 
     @PostMapping(value = "clearQuizCache/{mode}/{quizId}")

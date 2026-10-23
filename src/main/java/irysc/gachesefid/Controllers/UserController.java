@@ -178,8 +178,7 @@ public class UserController {
             }
         }
 
-//        int code = Utility.randInt();
-        int code = 111111;
+        int code = Utility.randInt();
 
         if (doc.getString("auth_via").equals(AuthVia.SMS.getName()))
             Utility.sendSMS(username, code + "", "", "", "activationCode");
@@ -936,6 +935,24 @@ public class UserController {
         }
 
         return false;
+    }
+
+    public static String setTeacherPic(ObjectId teacherId, MultipartFile file) {
+        Document teacher = teacherBioRepository.findById(teacherId);
+        if(teacher == null) {
+            return JSON_NOT_VALID_ID;
+        }
+
+        String filename = FileUtils.uploadFile(file, UserRepository.FOLDER);
+        if (filename != null) {
+            teacher.put("pic", STATICS_SERVER + UserRepository.FOLDER + "/" + filename);
+            teacherBioRepository.replaceOne(teacherId, teacher);
+            return generateSuccessMsg(
+                    "filename", teacher.getString("pic")
+            );
+        }
+
+        return JSON_NOT_UNKNOWN;
     }
 
     public static String setAvatar(Document user, ObjectId avatarId) {

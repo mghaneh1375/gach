@@ -506,10 +506,7 @@ public class AdminReportController {
             if (studentDoc == null)
                 return JSON_NOT_UNKNOWN;
 
-            String prefix = DEV_MODE ?
-                    FileUtils.uploadDir_dev + "tashrihi_answer_sheets/" + quiz.getObjectId("_id") :
-                    FileUtils.uploadDir + "tashrihi_answer_sheets/" + quiz.getObjectId("_id");
-
+            String prefix = FileUtils.uploadDir + "tashrihi_answer_sheets/" + quiz.getObjectId("_id");
             prefix += "/";
 
             File f = new File(prefix + studentDoc.getString("NID"));

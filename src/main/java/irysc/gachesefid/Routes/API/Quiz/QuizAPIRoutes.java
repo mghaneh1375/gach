@@ -30,9 +30,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
 import javax.servlet.http.HttpServletRequest;
-import javax.validation.constraints.Max;
-import javax.validation.constraints.Min;
-import javax.validation.constraints.NotBlank;
+import javax.validation.constraints.*;
 import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.util.List;
@@ -1474,7 +1472,7 @@ public class QuizAPIRoutes extends Router {
         return PackageController.getPackages(
                 accesses, userId,
                 gradeId, lessonId, null,
-                quizId, quizSlug
+                quizId, quizSlug, null
         );
     }
 
@@ -1522,7 +1520,29 @@ public class QuizAPIRoutes extends Router {
         return PackageController.getPackages(
                 accesses, userId,
                 null, null, id,
-                null, null
+                null, null, null
+        );
+    }
+
+    @GetMapping(value = "/getPackageBySlug/{packageSlug}")
+    @ResponseBody
+    public String getPackage(
+            HttpServletRequest request,
+            @PathVariable @NotNull @NotBlank @Size(min = 3, max = 100) String packageSlug
+    ) {
+        List<String> accesses = null;
+        ObjectId userId = null;
+        try {
+            UserTokenInfo userTokenInfo = getUserTokenInfo(request);
+            accesses = userTokenInfo.getAccesses();
+            userId = userTokenInfo.getId();
+        } catch (Exception ignore) {
+        }
+
+        return PackageController.getPackages(
+                accesses, userId,
+                null, null, null,
+                null, null, packageSlug
         );
     }
 

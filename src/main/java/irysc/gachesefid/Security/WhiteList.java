@@ -77,6 +77,7 @@ public class WhiteList {
             "/quiz/manage/getPackage/**",
             "/quiz/manage/getPackages2",
             "/quiz/manage/getPackagesByTag/**",
+            "/quiz/manage/getPackageBySlug/**",
             "/quiz/manage/getPackageQuizzes/**",
             "/package_content/public/getAll",
             "/package_content/public/get/**",
@@ -99,5 +100,11 @@ public class WhiteList {
             "/public/video/distinctAuthors",
             "/public/video/distinctTags",
             "/public/video/getAdv",
+            "/public/video/userVideos/**",
+            "/public/video/userInfo/**",
+
+            "/admin/command/fillTeacherBio",
+            "/admin/command/fixVideosBug",
+            "/admin/command/sitemap.xml",
     };
 }

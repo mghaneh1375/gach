@@ -110,7 +110,7 @@ public class AdviceTagReportService {
 
         return new ResponseEntity<>(
                 ResponseDto
-                        .builderList(AdviceTagReportDto.class)
+                        .listBuilder(AdviceTagReportDto.class)
                         .data(
                                 adviceTagReportRepository.getList(
                                         mode, isAdmin
@@ -153,7 +153,7 @@ public class AdviceTagReportService {
 
         return new ResponseEntity<>(
                 ResponseDto
-                        .builderList(ReportProblemDigestDto.class)
+                        .listBuilder(ReportProblemDigestDto.class)
                         .status("ok")
                         .data(
                                 adviceReportRepository.getReports(

@@ -1,5 +1,6 @@
 package irysc.gachesefid.Service;
 
+import irysc.gachesefid.Utility.FileUtils;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
@@ -25,6 +26,8 @@ public class ConfigService {
     private String asanakSmsUrl;
     @Value("${custom.kavenegar.token}")
     private String kavenegarToken;
+    @Value("${upload.server.path}")
+    private String uploadDir;
 
     @PostConstruct
     public void init() {
@@ -36,6 +39,7 @@ public class ConfigService {
         ASANAK_TEMPLATE_URL = asanakTemplateUrl;
         ASANAK_SMS_URL = asanakSmsUrl;
         KAVENEGAR_TOKEN = kavenegarToken;
+        FileUtils.uploadDir = uploadDir;
     }
 
 

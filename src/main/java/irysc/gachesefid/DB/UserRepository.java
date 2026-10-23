@@ -60,8 +60,7 @@ public class UserRepository extends Common {
                                           String firstName, String lastName,
                                           String NID, String authVia) {
 
-//        int code = Utility.randInt();
-        int code = 111111;
+        int code = Utility.randInt();
         String token = Utility.randomString(20);
         long now = System.currentTimeMillis();
 
@@ -99,8 +98,7 @@ public class UserRepository extends Common {
             String via, boolean savePhoneOrMail
     ) {
 
-//        int code = Utility.randInt();
-        int code = 111111;
+        int code = Utility.randInt();
         String token = Utility.randomString(20);
         long now = System.currentTimeMillis();
 

@@ -17,9 +17,10 @@ public class CourseDigestDto {
     @JsonInclude(JsonInclude.Include.NON_NULL)
     private String digest;
     private Integer packages;
-    private Integer quizzes;
+    private Integer openQuizzes;
+    private Integer iryscQuizzes;
     private Integer advisors;
     private Integer questions;
     private List<SuggestionDto> suggestions;
-    private Integer sessions;
+    private Integer videos;
 }

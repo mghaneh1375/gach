@@ -21,7 +21,7 @@ public class SaveVideoDto {
     private String slug;
     @NotBlank
     @Size(min = 3, max = 100, message = "صاحب اثر باید حداقل 3 و حداکثر 100 کاراکتر باشد")
-    private String author;
+    private List<String> author;
     @Size(min = 3, max = 10000, message = "متن کپشن باید حداقل 3 و حداکثر 10000 کاراکتر باشد")
     private String caption;
     private List<String> tags;

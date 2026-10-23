@@ -62,7 +62,6 @@ public class PDFUtils {
             );
 
             for (ObjectId advisorId : schedule.getList("advisors", ObjectId.class)) {
-
                 Document advisor = userRepository.findById(advisorId);
 
                 advisors.put(advisorId,
@@ -87,10 +86,9 @@ public class PDFUtils {
             );
 
             String pic = "irysc.png";
-            File logo = new File(FileUtils.uploadDir_dev + "certificationsPDF/" + pic);
+            File logo = new File(FileUtils.uploadDir + "certificationsPDF/" + pic);
 
             if (logo.exists()) {
-
                 PDImageXObject avatar = PDImageXObject.createFromFileByExtension(logo, document);
                 BufferedImage bimg = ImageIO.read(logo);
                 int wA = 60;
@@ -103,7 +101,6 @@ public class PDFUtils {
             int lastAdded = 0;
 
             String weekStartAt = schedule.getString("week_start_at");
-
             String[] splited = weekStartAt.split("\\/");
 
             JalaliCalendar jalaliCalendar = new JalaliCalendar(
@@ -111,9 +108,10 @@ public class PDFUtils {
             );
 
             ArrayList<Integer> addedCols = new ArrayList<>();
+            List<Document> days = Utility.deepCopy(schedule.getList("days", Document.class));
+            days.sort(Comparator.comparing(o -> o.getInteger("day")));
 
-            for (Document day : schedule.getList("days", Document.class)) {
-
+            for (Document day : days) {
                 String dayStr = getWeekDay(day.getInteger("day"));
                 String date;
 

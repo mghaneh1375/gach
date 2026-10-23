@@ -34,7 +34,6 @@ import static irysc.gachesefid.Controllers.Quiz.QuizController.payFromWallet;
 import static irysc.gachesefid.Controllers.Quiz.Utility.*;
 import static irysc.gachesefid.Main.GachesefidApplication.*;
 import static irysc.gachesefid.Utility.FileUtils.uploadDir;
-import static irysc.gachesefid.Utility.FileUtils.uploadDir_dev;
 import static irysc.gachesefid.Utility.StaticValues.*;
 import static irysc.gachesefid.Utility.Utility.*;
 
@@ -772,8 +771,7 @@ public class StudentQuizController {
                 f = new File(quiz.getString("generated_pdf"));
             else {
 
-                f = new File(DEV_MODE ?
-                        FileUtils.uploadDir_dev + folder + quiz.getObjectId("_id").toString() + ".pdf" :
+                f = new File(
                         FileUtils.uploadDir + folder + quiz.getObjectId("_id").toString() + ".pdf"
                 );
 
@@ -781,12 +779,8 @@ public class StudentQuizController {
             }
 
             if (!f.exists()) {
-
-                String prefix = DEV_MODE ? uploadDir_dev : uploadDir;
-
+                String prefix = uploadDir;
                 f = QuizController.doGenerateQuestionPDF(quiz, prefix + folder, null, null);
-                if (f == null)
-                    return null;
             }
 
             return f;

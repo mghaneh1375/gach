@@ -1,8 +1,10 @@
 package irysc.gachesefid.Dto.video;
 
 import irysc.gachesefid.Service.admin.model.VideoOrderBy;
+import irysc.gachesefid.Service.admin.utility.VideoUtil;
 import irysc.gachesefid.Validator.EnumFieldValidator;
 import lombok.AllArgsConstructor;
+import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import org.springframework.validation.annotation.Validated;
@@ -16,6 +18,7 @@ import javax.validation.constraints.Size;
 @AllArgsConstructor
 @NoArgsConstructor
 @Validated
+@Builder
 public class VideoFilterDto {
     @Size(min = 3, max = 100)
     private String tag;
@@ -26,6 +29,8 @@ public class VideoFilterDto {
     private Boolean visibility;
     private Boolean special;
     private Boolean justBookmarked;
+    @Builder.Default
+    private Integer perPage = VideoUtil.PUBLIC_PER_PAGE;
     @NotNull
     @Min(0)
     @Max(10000)

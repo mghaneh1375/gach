@@ -2087,11 +2087,9 @@ public class QuizController {
 
         boolean useFromDatabase = (boolean) doc.getOrDefault("database", true);
 
-        String prefix = useFromDatabase ?
-                DEV_MODE ? uploadDir_dev + QuestionRepository.FOLDER + "/" :
-                        uploadDir + QuestionRepository.FOLDER + "/" :
-                DEV_MODE ? uploadDir_dev + "school_quizzes/questions/" :
-                        uploadDir + "school_quizzes/questions/";
+        String prefix = useFromDatabase
+                ? uploadDir + QuestionRepository.FOLDER + "/"
+                : uploadDir + "school_quizzes/questions/";
 
         for (ObjectId qId : ids) {
 
@@ -2113,8 +2111,7 @@ public class QuizController {
                                            ObjectId quizId) {
         try {
             Document doc = hasAccess(db, userId, quizId);
-
-            String prefix = DEV_MODE ? uploadDir_dev : uploadDir;
+            String prefix = uploadDir;
 
             String folder = db instanceof IRYSCQuizRepository ?
                     prefix + IRYSCQuizRepository.FOLDER + "/" :
@@ -2139,14 +2136,12 @@ public class QuizController {
                 if (user != null) {
 
                     if (user.containsKey("pic"))
-                        pic = DEV_MODE ? uploadDir_dev + UserRepository.FOLDER + "/" + user.getString("pic") :
-                                uploadDir + UserRepository.FOLDER + "/" + user.getString("pic");
+                        pic = uploadDir + UserRepository.FOLDER + "/" + user.getString("pic");
 
                     else if (user.containsKey("avatar_id")) {
                         Document avatar = avatarRepository.findById(user.getObjectId("avatar_id"));
                         if (avatar != null)
-                            pic = DEV_MODE ? uploadDir_dev + UserRepository.FOLDER + "/" + avatar.getString("file") :
-                                    uploadDir + UserRepository.FOLDER + "/" + avatar.getString("file");
+                            pic = uploadDir + UserRepository.FOLDER + "/" + avatar.getString("file");
                     }
                 }
 
@@ -2737,9 +2732,11 @@ public class QuizController {
 
     }
 
-    public static String getRegistrable(Common db, boolean isAdmin,
-                                        String tag, Boolean finishedIsNeeded) {
-
+    public static String getRegistrable(
+            Common db, boolean isAdmin,
+            String tag, Boolean finishedIsNeeded,
+            String key
+    ) {
         ArrayList<Bson> filters = new ArrayList<>();
         long curr = System.currentTimeMillis();
 
@@ -2751,7 +2748,9 @@ public class QuizController {
                             gt("end_registry", curr)
                     )
             ));
-
+            if(key != null) {
+                filters.add(regex("title", Pattern.compile(Pattern.quote(key), Pattern.CASE_INSENSITIVE)));
+            }
         } else {
             filters.add(eq("visibility", true));
 

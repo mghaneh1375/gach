@@ -2,9 +2,11 @@ package irysc.gachesefid.Service;
 
 import com.mongodb.BasicDBObject;
 import irysc.gachesefid.DB.Repository;
+import irysc.gachesefid.DB.VideoRepository;
 import irysc.gachesefid.Kavenegar.utils.PairValue;
 import org.bson.Document;
 import org.bson.types.ObjectId;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 
 import java.util.*;
@@ -17,6 +19,12 @@ import static irysc.gachesefid.Utility.StaticValues.JUST_TITLE;
 
 @Service
 public class GeneralCacheService {
+
+    private final VideoRepository videoRepository;
+
+    public GeneralCacheService(@Lazy VideoRepository videoRepository) {
+        this.videoRepository = videoRepository;
+    }
 
     public void getInfo() {
         long curr = System.currentTimeMillis();
@@ -65,20 +73,20 @@ public class GeneralCacheService {
     private void fillCacheWithContentCourseInfo(Document generalCache, ArrayList<Document> courses) {
         HashMap<String, Integer> contentsPerCourse = new HashMap<>();
         HashMap<String, List<PairValue>> bestContentsPerCourse = new HashMap<>();
-        HashMap<String, Integer> sessionsPerCourse = new HashMap<>();
+        HashMap<String, Integer> videosPerCourse = new HashMap<>();
 
         for(Document course : courses) {
             String courseTitle = course.getString("title").replace("-", " ");
             ArrayList<Document> contentsInCourse = contentRepository.find(
                     eq("tags", courseTitle),
-                    new BasicDBObject("sessions_count", true).append("title", 1)
+                    new BasicDBObject("title", 1)
                             .append("users._id", 1).append("slug", 1)
             );
             if(contentsInCourse.size() == 0)
                 continue;
 
             contentsPerCourse.put(courseTitle, contentsInCourse.size());
-            sessionsPerCourse.put(courseTitle, contentsInCourse.stream().mapToInt(document -> document.getInteger("sessions_count")).sum());
+            videosPerCourse.put(courseTitle, videoRepository.count(eq("tags", courseTitle)));
             contentsInCourse.sort(Comparator.comparingInt(o -> o.getList("users", Object.class).size()));
             if(contentsInCourse.size() > 1) {
                 bestContentsPerCourse.put(courseTitle, new ArrayList<>() {{
@@ -109,33 +117,62 @@ public class GeneralCacheService {
         }
 
         generalCache.put("contentsPerCourse", contentsPerCourse);
-        generalCache.put("sessionsPerCourse", sessionsPerCourse);
+        generalCache.put("videosPerCourse", videosPerCourse);
         generalCache.put("bestContentsPerCourse", bestContentsPerCourse);
     }
 
-    private void fillCacheWithQuizCourseInfo(Document generalCache, List<Document> courses) {
-        HashMap<String, Integer> quizzesPerCourse = new HashMap<>();
-        HashMap<String, String> bestQuizzesPerCourse = new HashMap<>();
+    private void fillCacheWithOpenQuizCourseInfo(Document generalCache, List<Document> courses) {
+        HashMap<String, Integer> openQuizzesPerCourse = new HashMap<>();
+        HashMap<String, String> bestOpenQuizzesPerCourse = new HashMap<>();
 
         for(Document course : courses) {
             String courseTitle = course.getString("title").replace("-", " ");
             ArrayList<Document> openQuizzessInCourse = openQuizRepository.find(
-                    eq("tags", courseTitle),
+                    and(
+                            eq("tags", courseTitle),
+                            eq("visibility", true)
+                    ),
                     new BasicDBObject("title", true).append("registered", 1)
             );
             if(openQuizzessInCourse.size() == 0)
                 continue;
 
-            quizzesPerCourse.put(courseTitle, openQuizzessInCourse.size());
+            openQuizzesPerCourse.put(courseTitle, openQuizzessInCourse.size());
             openQuizzessInCourse.sort(Comparator.comparingInt(o -> o.getInteger("registered")));
 
-            bestQuizzesPerCourse.put(courseTitle,
+            bestOpenQuizzesPerCourse.put(courseTitle,
                     openQuizzessInCourse.get(openQuizzessInCourse.size() - 1).getString("title")
             );
         }
 
-        generalCache.put("quizzesPerCourse", quizzesPerCourse);
-        generalCache.put("bestQuizzesPerCourse", bestQuizzesPerCourse);
+        generalCache.put("openQuizzesPerCourse", openQuizzesPerCourse);
+        generalCache.put("bestOpenQuizzesPerCourse", bestOpenQuizzesPerCourse);
+    }
+
+    private void fillCacheWithIryscQuizCourseInfo(Document generalCache, List<Document> courses) {
+        HashMap<String, Integer> iryscQuizzesPerCourse = new HashMap<>();
+        long curr = System.currentTimeMillis();
+        for(Document course : courses) {
+            String courseTitle = course.getString("title").replace("-", " ");
+            ArrayList<Document> iryscQuizzessInCourse = iryscQuizRepository.find(
+                    and(
+                            eq("tags", courseTitle),
+                            gt("start", curr),
+                            or(
+                                    exists("end_registry", false),
+                                    gt("end_registry", curr)
+                            ),
+                            eq("visibility", true)
+                    ),
+                    new BasicDBObject("title", true)
+            );
+            if(iryscQuizzessInCourse.size() == 0)
+                continue;
+
+            iryscQuizzesPerCourse.put(courseTitle, iryscQuizzessInCourse.size());
+        }
+
+        generalCache.put("iryscQuizzesPerCourse", iryscQuizzesPerCourse);
     }
 
     private void fillCacheWithQuestionCourseInfo(Document generalCache, List<Document> courses) {
@@ -178,7 +215,8 @@ public class GeneralCacheService {
     private void fillCacheWithCourseInfo(Document generalCache) {
         ArrayList<Document> courses = courseIntroductionRepository.find(null, JUST_TITLE);
         fillCacheWithContentCourseInfo(generalCache, courses);
-        fillCacheWithQuizCourseInfo(generalCache, courses);
+        fillCacheWithOpenQuizCourseInfo(generalCache, courses);
+        fillCacheWithIryscQuizCourseInfo(generalCache, courses);
         fillCacheWithQuestionCourseInfo(generalCache, courses);
         fillCacheWithAdvisorCourseInfo(generalCache, courses);
     }

@@ -55,15 +55,11 @@ public class AdminContentController {
     }
 
     public static String buyers(ObjectId id) {
-
         Document content = contentRepository.findById(id);
-
         JSONArray jsonArray = new JSONArray();
-
         List<Document> students = content.getList("users", Document.class);
 
         for (int j = students.size() - 1; j >= 0; j--) {
-
             Document student = students.get(j);
             Document user = userRepository.findById(student.getObjectId("_id"));
 

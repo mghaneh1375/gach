@@ -221,8 +221,8 @@ public class PackageController {
 
     public static String getPackages(
             List<String> accesses, ObjectId userId,
-            ObjectId gradeId, ObjectId lessonId, ObjectId id,
-            ObjectId quizIdFilter, String quizSlug
+            ObjectId gradeId, ObjectId lessonId, ObjectId packageId,
+            ObjectId quizIdFilter, String quizSlug, String packageSlug
     ) {
         boolean isOnlineStanding = false;
         if (quizIdFilter != null || quizSlug != null) {
@@ -292,8 +292,11 @@ public class PackageController {
                 )
         ));
 
-        if (id != null)
-            filters.add(eq("_id", id));
+        if (packageId != null)
+            filters.add(eq("_id", packageId));
+
+        if (packageSlug != null)
+            filters.add(eq("title", packageSlug.replace("_", " ")));
 
         if (gradeId != null)
             filters.add(eq("grade_id", gradeId));
@@ -496,7 +499,7 @@ public class PackageController {
                 );
             }
 
-            if (id == null) {
+            if (packageId == null && packageSlug == null) {
                 ArrayList<Bson> filtersForQuizzes = new ArrayList<>();
 
                 if (fetched.size() > 0)

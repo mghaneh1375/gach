@@ -16,13 +16,11 @@ import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
 
-import static irysc.gachesefid.Utility.StaticValues.DEV_MODE;
 import static irysc.gachesefid.Utility.Utility.printException;
 
 public class Common {
 
-    public static String baseDir = (DEV_MODE) ? FileUtils.uploadDir_dev + "certificationsPDF/" :
-            FileUtils.uploadDir + "certificationsPDF/";
+    public static String baseDir = FileUtils.uploadDir + "certificationsPDF/";
     public static PDFont font;
     public static PDFont farsiFont;
     public static PDFont farsiFontBold;

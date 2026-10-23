@@ -1,12 +1,15 @@
 package irysc.gachesefid.Service;
 
 import com.mongodb.BasicDBObject;
+import com.mongodb.client.model.UpdateOneModel;
+import com.mongodb.client.model.WriteModel;
 import com.rometools.rome.feed.synd.SyndCategory;
 import com.rometools.rome.feed.synd.SyndContent;
 import com.rometools.rome.feed.synd.SyndEntry;
 import com.rometools.rome.feed.synd.SyndFeed;
 import com.rometools.rome.io.SyndFeedInput;
 import com.rometools.rome.io.XmlReader;
+import irysc.gachesefid.DB.Repository;
 import irysc.gachesefid.DB.VideoRepository;
 import irysc.gachesefid.Utility.Utility;
 import lombok.RequiredArgsConstructor;
@@ -16,6 +19,7 @@ import org.bson.types.ObjectId;
 import org.jsoup.Jsoup;
 import org.jsoup.select.Elements;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -26,6 +30,7 @@ import java.io.InputStreamReader;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -33,7 +38,6 @@ import java.util.stream.Collectors;
 import static com.mongodb.client.model.Filters.*;
 import static irysc.gachesefid.Main.GachesefidApplication.*;
 import static irysc.gachesefid.Utility.FileUtils.uploadDir;
-import static irysc.gachesefid.Utility.FileUtils.uploadDir_dev;
 import static irysc.gachesefid.Utility.StaticValues.*;
 
 @Component
@@ -153,7 +157,7 @@ public class Scheduler {
         ));
     }
 
-    @Scheduled(cron = "0 */1 * * * ?")
+    @Scheduled(cron = "0 0 */1 * * ?")
     public void transferFreeVideos() {
         if (!transferFreeContentSessionToVideosJobEnable) return;
 
@@ -228,9 +232,7 @@ public class Scheduler {
                                     "1",
                                     "-q:v",
                                     "2",
-                                    DEV_MODE
-                                            ? uploadDir_dev + VideoRepository.FOLDER + "/" + filename + ".jpg"
-                                            : uploadDir + VideoRepository.FOLDER + "/" + filename + ".jpg"
+                                    uploadDir + VideoRepository.FOLDER + "/" + filename + ".jpg"
                             );
 
                             processBuilder.redirectErrorStream(true);
@@ -295,7 +297,6 @@ public class Scheduler {
                             newDoc.put("dis_likes", 0);
                             newDoc.put("seen", content.getList("users", Document.class).size());
                             newDoc.put("distinct_seen", 0);
-                            newDoc.put("author", content.getString("teacher"));
                             newDoc.put("created_at", session.getLong("chunk_at"));
                             newDoc.put("created_by", adminId);
                         }
@@ -303,6 +304,7 @@ public class Scheduler {
                         if (duration != null)
                             System.out.println("int value of duration is " + duration.intValue());
 
+                        newDoc.put("author", Arrays.stream(content.getString("teacher").split("__")).collect(Collectors.toList()));
                         newDoc.put("duration", duration == null ? 0 : duration.intValue());
                         newDoc.put("slug", content.get("title").toString()
                                 .concat("-")
@@ -310,25 +312,13 @@ public class Scheduler {
                                 .replaceAll("\\s+", "-")
                                 .replaceAll("-+", "-"));
 
+                        newDoc.put("is_for_packages", true);
                         newDoc.put("caption", session.getString("description")
                                 .concat(String.format(
-                                        "<a style='%s' target='_blank' href='%s'>",
-                                        "min-width: 200px;" +
-                                                "width: 160px;" +
-                                                "padding: 5px 15px;" +
-                                                "background: var(--COLOR_PRIMARY) !important;" +
-                                                "background-color: var(--COLOR_PRIMARY) !important;" +
-                                                "text-decoration: none;" +
-                                                "color: var(--COLOR_PRIMARY_CONTENT) !important;" +
-                                                "text-align: center;" +
-                                                "text-decoration: none !important;" +
-                                                "border-radius: 4px;" +
-                                                "font-size: 12px;" +
-                                                "border: none;" +
-                                                "cursor: pointer;",
+                                        "<a data-type='button' target='_blank' href='%s'>",
                                         FRONT_ADDRESS + "packages/" + content.getString("slug")
                                 ))
-                                .concat("مشاهده جزئیات دوره")
+                                .concat("تمام دوره رو ببین!")
                                 .concat("</a>")
                                 .concat("<p style='font-size: 16px; font-weight: bold; text-decoration: underline; color: goldenrod;'>اطلاعات دوره ")
                                 .concat(content.getString("title"))
@@ -350,6 +340,33 @@ public class Scheduler {
         }
     }
 
+    @Scheduled(cron = "0 57 23 * * *")
+    public void removeExpiredUsersFromContent() {
+        ArrayList<Document> contents = contentRepository.find(
+                exists("users.0", true),
+                new BasicDBObject("users", 1).append("_id", 1)
+        );
+        Long twoYearsAgo = System.currentTimeMillis() - 2 * ONE_YEAR_MIL_SEC;
+
+        List<WriteModel<Document>> writes = new ArrayList<>();
+        contents.forEach(content -> {
+            List<Document> users = content.getList("users", Document.class);
+            int oldSize = users.size();
+            users.removeIf(document -> document.getLong("register_at") < twoYearsAgo);
+            if(oldSize != users.size()) {
+                writes.add(new UpdateOneModel<>(
+                        eq("_id", content.getObjectId("_id")),
+                        new BasicDBObject("$set", new BasicDBObject("users", users))
+                ));
+            }
+        });
+
+        if (writes.size() > 0) {
+            contentRepository.bulkWrite(writes);
+            Repository.clearCache(contentRepository.getTable());
+        }
+    }
+
     public static String readProcessOutput(InputStream inputStream) {
         try {
             return IOUtils.toString(inputStream, String.valueOf(StandardCharsets.UTF_8));
@@ -358,5 +375,11 @@ public class Scheduler {
         }
 
         return "err";
+    }
+
+    @Scheduled(cron = "0 */30 * * * *")
+    @CacheEvict(value = "admin-dashboard-info", allEntries = true)
+    public void evictAdminDashboardInfoCache() {
+        System.out.println("admin-dashboard-info cache evicted");
     }
 }

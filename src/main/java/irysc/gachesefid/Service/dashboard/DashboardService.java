@@ -1,15 +1,19 @@
 package irysc.gachesefid.Service.dashboard;
 
+import com.mongodb.client.model.Sorts;
 import irysc.gachesefid.DB.Repository;
+import irysc.gachesefid.DB.VideoRepository;
+import irysc.gachesefid.DB.VideoSeenRepository;
 import irysc.gachesefid.Dto.dashboard.admin.AdminDashboardConfig;
 import irysc.gachesefid.Dto.dashboard.admin.AdminDashboardStatsDto;
 import irysc.gachesefid.Dto.dashboard.Advisor.ReportProblemDigestDto;
 import irysc.gachesefid.Dto.dashboard.Student.DashboardStatsDto;
 import irysc.gachesefid.Dto.ResponseDto;
-import irysc.gachesefid.Utility.StaticValues;
+import irysc.gachesefid.Service.admin.utility.VideoUtil;
 import org.bson.Document;
 import org.bson.types.ObjectId;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -18,6 +22,7 @@ import org.springframework.stereotype.Service;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.stream.Collectors;
 
 import static com.mongodb.client.model.Filters.*;
 import static irysc.gachesefid.Main.GachesefidApplication.*;
@@ -26,12 +31,18 @@ import static irysc.gachesefid.Utility.Utility.getPast;
 
 @Service
 public class DashboardService {
-    private static Long lastAdminDashboardFetchTime = null;
-    private static ResponseEntity<ResponseDto<AdminDashboardStatsDto>> lastAdminDashboardFetch = null;
-    private final static long FIVE_MIN_MSEC = StaticValues.ONE_MIN_MSEC * 5;
 
     @Autowired
     private ConfigDashboardService configDashboardService;
+
+    @Autowired
+    private VideoRepository videoRepository;
+
+    @Autowired
+    private VideoSeenRepository videoSeenRepository;
+
+    @Value(value = "${static.server.url}")
+    private String STATIC_SERVER_URL;
 
     @Cacheable("site-stats")
     public ResponseEntity<ResponseDto<DashboardStatsDto>> siteStats() {
@@ -62,23 +73,18 @@ public class DashboardService {
         );
     }
 
+    @Cacheable("admin-dashboard-info")
     public ResponseEntity<ResponseDto<AdminDashboardStatsDto>> adminDashboardInfo(
             ObjectId userId
     ) {
-        long curr = System.currentTimeMillis();
-        if (lastAdminDashboardFetchTime != null &&
-                lastAdminDashboardFetch != null &&
-                lastAdminDashboardFetchTime >= curr - FIVE_MIN_MSEC
-        )
-            return lastAdminDashboardFetch;
-
         ResponseEntity<ResponseDto<AdminDashboardConfig>> configResponse =
                 configDashboardService.getConfig(userId, AdminDashboardConfig.class);
-        AdminDashboardConfig adminDashboardStatsDto = Objects.requireNonNull(configResponse.getBody()).getData();
+        AdminDashboardConfig adminDashboardConfig = Objects.requireNonNull(configResponse.getBody()).getData();
         AdminDashboardStatsDto statsDto;
 
+        long curr = System.currentTimeMillis();
         long tilLastMonth = curr - ONE_MONTH_MIL_SEC;
-        if(adminDashboardStatsDto.getShowDashboard()) {
+        if(adminDashboardConfig.getShowDashboard()) {
             statsDto = AdminDashboardStatsDto
                     .builder()
                     .pendingRequestForAdvisorAnswer(
@@ -128,6 +134,11 @@ public class DashboardService {
                                     eq("advice", true)
                             ))
                     )
+                    .questionsCount(questionRepository.count(exists("_id")))
+                    .openQuizzesCount(openQuizRepository.count(exists("_id")))
+                    .videosCount(videoRepository.count(exists("_id")))
+                    .contentsCount(contentRepository.count(exists("_id")))
+//                    .regularQuizzesCount()
                     .lastMonthOpenQuizRegistry(
                             openQuizRepository.countIndividualRegistrationsLastMonth()
                     )
@@ -179,19 +190,19 @@ public class DashboardService {
         else
             statsDto = AdminDashboardStatsDto.builder().build();
 
-        if(adminDashboardStatsDto.getShowIncomingRequestsForAdvice()) {
+        if(adminDashboardConfig.getShowIncomingRequestsForAdvice()) {
             statsDto.setAdviceRequests(
                     advisorRequestsRepository.pendingRequest()
             );
         }
 
-        if(adminDashboardStatsDto.getShowMeetings()) {
+        if(adminDashboardConfig.getShowMeetings()) {
             statsDto.setCurrMeetings(
                     advisorMeetingRepository.fetchCurrentMeetings()
             );
         }
 
-        if(adminDashboardStatsDto.getShowLastUserReports()) {
+        if(adminDashboardConfig.getShowLastUserReports()) {
             List<ReportProblemDigestDto> reports = new ArrayList<>();
             reports.addAll(teachReportRepository.getLastReports());
             reports.addAll(adviceReportRepository.getLastReports());
@@ -199,24 +210,66 @@ public class DashboardService {
             statsDto.setQuestionReports(questionReportRepository.getList());
         }
 
-        if(adminDashboardStatsDto.getShowTopTeachers()) {
+        if(adminDashboardConfig.getShowTopTeachers()) {
 
         }
 
-        if(adminDashboardStatsDto.getShowTopAdvisors()) {
+        if(adminDashboardConfig.getShowTopAdvisors()) {
             statsDto.setTopAdvisors(userRepository.topAdvisors());
         }
 
-        if(adminDashboardStatsDto.getShowLastSettleRequest()) {
+        if(adminDashboardConfig.getShowLastSettleRequest()) {
 
         }
 
-        if(adminDashboardStatsDto.getShowIncomingRequestsForTeach()) {
+        if(adminDashboardConfig.getShowIncomingRequestsForTeach()) {
 
         }
 
-        if(adminDashboardStatsDto.getShowTopLastWeekBestSellerContents()) {
+        if(adminDashboardConfig.getShowTopLastWeekBestSellerContents()) {
             statsDto.setTopLastWeekBestSeller(contentRepository.topLastWeekBestSeller());
+        }
+
+        String videoBaseDir = STATIC_SERVER_URL + VideoRepository.FOLDER + "/";
+
+        if(adminDashboardConfig.getShowMostSeenVideos()) {
+            ArrayList<Document> mostSeenVideos = videoRepository.findLimited(
+                    eq("visibility", true),
+                    null,
+                    Sorts.descending("seen"),
+                    0, 3
+            );
+
+            statsDto.setMostSeenVideos(mostSeenVideos
+                    .stream()
+                    .map(document -> VideoUtil.publicConvertDocToEntity(document, videoBaseDir).build())
+                    .collect(Collectors.toList())
+            );
+        }
+
+        if(adminDashboardConfig.getShowTopVideos()) {
+            ArrayList<Document> topVideos = videoRepository.findLimited(
+                    and(
+                            eq("visibility", true),
+                            exists("rate"),
+                            gte("rate", 1)
+                    ),
+                    null,
+                    Sorts.descending("rate"),
+                    0, 3
+            );
+
+            statsDto.setTopVideos(topVideos
+                    .stream()
+                    .map(document -> VideoUtil.publicConvertDocToEntity(document, videoBaseDir).build())
+                    .collect(Collectors.toList())
+            );
+        }
+
+        if(adminDashboardConfig.getShowMostSeenVideosInLastWeek()) {
+            statsDto.setMostSeenVideosInLastWeek(
+                    videoSeenRepository.getTopVideos()
+            );
         }
 
         ResponseEntity<ResponseDto<AdminDashboardStatsDto>> response = new ResponseEntity<>(
@@ -226,9 +279,6 @@ public class DashboardService {
                         .build(),
                 HttpStatus.OK
         );
-
-        lastAdminDashboardFetch = response;
-        lastAdminDashboardFetchTime = curr;
 
         return response;
     }

@@ -33,6 +33,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 import javax.servlet.http.HttpServletRequest;
 import javax.validation.constraints.NotBlank;
+import javax.validation.constraints.Size;
 import java.io.ByteArrayInputStream;
 import java.io.File;
 
@@ -64,7 +65,8 @@ public class StudentQuizAPIRoutes extends Router {
                       @RequestParam(required = false) Boolean finishedIsNeeded,
                       @RequestParam(required = false) Boolean justRegistrable,
                       @RequestParam(required = false) Integer pageIndex,
-                      @RequestParam(required = false) Integer pageSize
+                      @RequestParam(required = false) Integer pageSize,
+                      @RequestParam(required = false) @Size(min = 2, max = 100) String key
     ) {
         boolean isAdmin = false;
         try {
@@ -80,13 +82,13 @@ public class StudentQuizAPIRoutes extends Router {
                     mode.equalsIgnoreCase(GeneralKindQuiz.IRYSC.getName()) ? iryscQuizRepository :
                             mode.equalsIgnoreCase(AllKindQuiz.ESCAPE.getName()) ? escapeQuizRepository :
                                     schoolQuizRepository,
-                    isAdmin, tag, finishedIsNeeded
+                    isAdmin, tag, finishedIsNeeded, key
             );
 
         if(isAdmin && mode.equalsIgnoreCase(AllKindQuiz.OPEN.getName())) {
 //            if(pageIndex == null || pageSize == null)
 //                return JSON_NOT_VALID_PARAMS;
-            return OpenQuizController.getAllForAdmin(tag, pageIndex, pageSize);
+            return OpenQuizController.getAllForAdmin(tag, pageIndex, pageSize, key);
         }
 
         return JSON_NOT_VALID_PARAMS;

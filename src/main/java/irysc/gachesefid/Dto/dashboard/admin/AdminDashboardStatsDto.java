@@ -7,6 +7,8 @@ import irysc.gachesefid.Dto.dashboard.PublicDashboardStatsDto;
 import irysc.gachesefid.Dto.dashboard.Student.SuggestedContentDto;
 import irysc.gachesefid.Dto.advice.TopAdvisors;
 import irysc.gachesefid.Dto.question.QuestionReportDto;
+import irysc.gachesefid.Dto.video.TopVideoDto;
+import irysc.gachesefid.entity.video.VideoEntity;
 import lombok.Data;
 import lombok.experimental.SuperBuilder;
 
@@ -34,6 +36,11 @@ public class AdminDashboardStatsDto extends PublicDashboardStatsDto {
     public Integer pendingComments;
     public Integer activeTeachers;
     public Integer activeAdvisors;
+    private Integer openQuizzesCount;
+    private Integer contentsCount;
+    private Integer regularQuizzesCount;
+    private Integer questionsCount;
+    private Integer videosCount;
     @JsonInclude(JsonInclude.Include.NON_NULL)
     private List<AdviceRequestDto> adviceRequests;
     @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -44,5 +51,11 @@ public class AdminDashboardStatsDto extends PublicDashboardStatsDto {
     private List<TopAdvisors> topAdvisors;
     @JsonInclude(JsonInclude.Include.NON_NULL)
     private List<SuggestedContentDto> topLastWeekBestSeller;
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private List<VideoEntity> topVideos;
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private List<VideoEntity> mostSeenVideos;
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private List<TopVideoDto> mostSeenVideosInLastWeek;
 
 }

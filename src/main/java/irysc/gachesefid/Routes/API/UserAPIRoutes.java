@@ -204,6 +204,12 @@ public class UserAPIRoutes extends Router {
             JSONObject jsonObject =
                     Utility.convertPersian(new JSONObject(jsonStr));
 
+            if (
+                    jsonObject.get("username").toString().length() < 5 ||
+                            jsonObject.get("password").toString().length() < 5
+            )
+                return Utility.generateErr("نام کاربری و یا رمزعبور اشتباه است.");
+
             return userService.signIn(
                     jsonObject.get("username").toString().toLowerCase(),
                     jsonObject.get("password").toString(), !DEV_MODE,
@@ -730,6 +736,21 @@ public class UserAPIRoutes extends Router {
             return generateSuccessMsg("file", "");
 
         return JSON_NOT_UNKNOWN;
+    }
+
+    @PostMapping(value = {"/setTeacherPic/{teacherId}"})
+    @ResponseBody
+    public String setTeacherPic(
+            HttpServletRequest request,
+            @RequestBody MultipartFile file,
+            @PathVariable @ObjectIdConstraint ObjectId teacherId
+    ) throws InvalidFieldsException, NotAccessException, UnAuthException, NotActivateAccountException {
+
+        if (file == null)
+            return JSON_NOT_VALID_PARAMS;
+
+        getAdminPrivilegeUserVoid(request);
+        return UserController.setTeacherPic(teacherId, file);
     }
 
     @PutMapping(value = {"/setAvatar/{avatarId}", "/setAvatar/{avatarId}/{userId}"})

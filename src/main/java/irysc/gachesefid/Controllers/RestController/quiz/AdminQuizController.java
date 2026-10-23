@@ -40,7 +40,7 @@ public class AdminQuizController extends Router {
 
         return new ResponseEntity<>(
                 ResponseDto
-                        .builderList(QuizDigestDto.class)
+                        .listBuilder(QuizDigestDto.class)
                         .data(digestDtos)
                         .status("ok")
                         .build(),

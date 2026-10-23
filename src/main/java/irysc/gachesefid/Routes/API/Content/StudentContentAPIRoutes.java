@@ -13,7 +13,6 @@ import irysc.gachesefid.Validator.StrongJSONConstraint;
 import org.bson.Document;
 import org.bson.types.ObjectId;
 import org.json.JSONObject;
-import org.springframework.stereotype.Controller;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
@@ -115,8 +114,8 @@ public class StudentContentAPIRoutes extends Router {
     @PostMapping(value = "reviewSessionQuiz/{id}/{sessionId}")
     @ResponseBody
     public String reviewSessionQuiz(HttpServletRequest request,
-                                  @PathVariable @ObjectIdConstraint ObjectId id,
-                                  @PathVariable @ObjectIdConstraint ObjectId sessionId
+                                    @PathVariable @ObjectIdConstraint ObjectId id,
+                                    @PathVariable @ObjectIdConstraint ObjectId sessionId
     ) throws UnAuthException {
         return StudentContentController.reviewSessionQuiz(id, sessionId, getUserId(request));
     }
@@ -245,10 +244,10 @@ public class StudentContentAPIRoutes extends Router {
                             String.class, String.class
                     },
                     optionals = {
-                            "NID", "bio"
+                            "NID", "bio", "birthDay",
                     },
                     optionalsType = {
-                            String.class, String.class
+                            String.class, String.class, Long.class
                     }
             ) @NotBlank String jsonStr
     ) throws NotAccessException, UnAuthException, NotActivateAccountException {

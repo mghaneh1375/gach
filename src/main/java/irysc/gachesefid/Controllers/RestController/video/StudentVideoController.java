@@ -1,11 +1,14 @@
 package irysc.gachesefid.Controllers.RestController.video;
 
 import irysc.gachesefid.Dto.ResponseDto;
+import irysc.gachesefid.Dto.video.UserInfoDto;
 import irysc.gachesefid.Dto.video.VideoFilterDto;
 import irysc.gachesefid.Dto.video.VideoLikeOrDisDto;
 import irysc.gachesefid.Exception.NotAccessException;
 import irysc.gachesefid.Exception.UnAuthException;
 import irysc.gachesefid.Routes.Router;
+import irysc.gachesefid.Service.admin.model.VideoOrderBy;
+import irysc.gachesefid.Service.admin.utility.VideoUtil;
 import irysc.gachesefid.Service.video.StudentVideoService;
 import irysc.gachesefid.Validator.ObjectIdConstraint;
 import irysc.gachesefid.entity.video.VideoEntity;
@@ -18,10 +21,11 @@ import org.springframework.web.bind.annotation.*;
 
 import javax.servlet.http.HttpServletRequest;
 import javax.validation.Valid;
-import javax.validation.constraints.NotNull;
-import javax.validation.constraints.Size;
+import javax.validation.constraints.*;
 import java.util.HashMap;
 import java.util.List;
+
+import static irysc.gachesefid.Utility.HttpReqRespUtils.getClientIpAddressIfServletRequestExist;
 
 @RestController
 @Validated
@@ -87,8 +91,12 @@ public class StudentVideoController extends Router {
             HttpServletRequest request,
             @PathVariable @ObjectIdConstraint ObjectId videoId
     ) throws UnAuthException, NotAccessException {
+        ObjectId idIfLogin = getUserIdIfLogin(request);
         studentVideoService.setSeen(
-                getUserIdIfLogin(request), videoId
+                idIfLogin == null
+                        ? getClientIpAddressIfServletRequestExist(request)
+                        : idIfLogin,
+                videoId
         );
     }
 
@@ -102,4 +110,32 @@ public class StudentVideoController extends Router {
                 getUserId(request), videoId
         );
     }
+
+    @GetMapping(value = "userVideos/{author}")
+    @ResponseBody
+    public ResponseEntity<ResponseDto<List<VideoEntity>>> userVideos(
+            @PathVariable @NotBlank @Size(min = 3, max = 100) String author,
+            @RequestParam(name = "pageIndex") @Min(0) @Max(10000) int pageIndex,
+            @RequestParam(name = "needTotalSize") boolean needTotalSize
+    ) {
+        return studentVideoService.list(null,
+                VideoFilterDto
+                        .builder()
+                        .author(author.replace("-", " "))
+                        .pageIndex(pageIndex)
+                        .perPage(VideoUtil.PUBLIC_PER_PAGE)
+                        .needTotalSize(needTotalSize)
+                        .orderBy(VideoOrderBy.DATE)
+                        .build()
+        );
+    }
+
+    @GetMapping(value = "userInfo/{author}")
+    @ResponseBody
+    public ResponseEntity<ResponseDto<UserInfoDto>> userInfo(
+            @PathVariable @NotBlank @Size(min = 3, max = 100) String author
+    ) {
+        return studentVideoService.userInfo(author);
+    }
+
 }

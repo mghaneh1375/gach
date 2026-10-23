@@ -10,6 +10,7 @@ import com.mongodb.client.model.Variable;
 import com.mongodb.client.model.WriteModel;
 import irysc.gachesefid.Dto.Report.BuyReport.BuyerInfoDto;
 import irysc.gachesefid.Utility.Utility;
+import lombok.Getter;
 import org.bson.Document;
 import org.bson.conversions.Bson;
 import org.bson.types.ObjectId;
@@ -27,6 +28,8 @@ import static irysc.gachesefid.Utility.StaticValues.*;
 public abstract class Common extends Repository {
 
     MongoCollection<Document> documentMongoCollection = null;
+
+    @Getter
     String table = "";
     String secKey = "";
 

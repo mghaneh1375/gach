@@ -61,7 +61,7 @@ public class StaticValues {
 
     public final static int MAX_FILE_SIZE = ONE_MB * 6;
     public final static int MAX_ADV_FILE_SIZE = ONE_MB * 15;
-    public final static int MAX_VIDEO_FILE_SIZE = ONE_MB * 30;
+    public final static int MAX_VIDEO_FILE_SIZE = ONE_MB * 200;
     public final static int MAX_DAILY_ADV_FILE_SIZE = ONE_MB * 25;
     public final static int SKY_ROOT_SESSION_DURATION = 120;
 
@@ -284,6 +284,7 @@ public class StaticValues {
     public static final BasicDBObject JUST_USER_ID = new BasicDBObject("user_id", 1);
     public static final BasicDBObject JUST_NAME = new BasicDBObject("first_name", true).append("last_name", true);
     public static final BasicDBObject JUST_TITLE = new BasicDBObject("title", true);
+    public static final BasicDBObject JUST_CREATED_AT = new BasicDBObject("created_at", true);
 
     public static final String JSON_OK = new JSONObject().put("status", "ok").toString();
     public static final String JSON_NOT_VALID_TOKEN = new JSONObject().put("status", "nok").put("msg", "token is not valid").toString();

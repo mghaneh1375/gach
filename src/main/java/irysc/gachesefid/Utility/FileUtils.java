@@ -23,9 +23,7 @@ public class FileUtils {
 
     public final static String baseDir_dev = "./src/main/";
 
-    public final static String uploadDir = "/var/www/gach_static_files/";
-//    public final static String uploadDir_dev = "/var/www/statics/";
-    public final static String uploadDir_dev = "./src/main/resources/assets/";
+    public static String uploadDir;
 
     public final static String limboDir = "/var/www/gach_static_files/assets/limbo" + File.separator;
 //    public final static String limboDir_dev = "/var/www/statics/assets/limbo" + File.separator;
@@ -36,10 +34,7 @@ public class FileUtils {
             String[] splited = file.getOriginalFilename().split("\\.");
             String filename = System.currentTimeMillis() + "." + splited[splited.length - 1];
 
-            Path copyLocation = Paths.get(DEV_MODE ?
-                    uploadDir_dev + folder + File.separator + filename :
-                    uploadDir + folder + File.separator + filename
-            );
+            Path copyLocation = Paths.get(uploadDir + folder + File.separator + filename);
             Files.copy(file.getInputStream(), copyLocation, StandardCopyOption.REPLACE_EXISTING);
 
             return filename;
@@ -74,34 +69,23 @@ public class FileUtils {
 
     public static void removeFile(String filename, String folder) {
 
-        Path location = Paths.get(DEV_MODE ?
-                uploadDir_dev + folder + File.separator + filename :
+        Path location = Paths.get(
                 uploadDir + folder + File.separator + filename
         );
 
         try {
             Files.delete(location);
-        } catch (Exception x) {
+        } catch (Exception ignore) {
         }
     }
 
     public static boolean checkExist(String filename, String folder) {
-
-        Path location = Paths.get(DEV_MODE ?
-                uploadDir_dev + folder + File.separator + filename :
-                uploadDir + folder + File.separator + filename
-        );
-
+        Path location = Paths.get(uploadDir + folder + File.separator + filename);
         return Files.exists(location);
     }
 
     public static String renameFile(String folder, String oldName, String newName) {
-
-        Path location = Paths.get(DEV_MODE ?
-                uploadDir_dev + folder :
-                uploadDir + folder
-        );
-
+        Path location = Paths.get(uploadDir + folder);
         if(newName == null) {
             newName = Utility.randInt() + "_" + System.currentTimeMillis() + ".";
             String[] splited = oldName.split("\\.");
@@ -112,12 +96,6 @@ public class FileUtils {
         boolean success = new File(location.toString() + "/" + oldName).renameTo(
                 new File(location.toString() + "/" + newName)
         );
-
-        if(1 == 1)
-            return newName;
-
-        if(!success)
-            return null;
 
         return newName;
     }
@@ -328,10 +306,7 @@ public class FileUtils {
                              boolean justFile,
                              boolean createDestDir) throws Exception {
 
-        File destDir = new File(DEV_MODE ?
-                uploadDir_dev + File.separator + destDirectory :
-                uploadDir + File.separator + destDirectory
-        );
+        File destDir = new File(uploadDir + File.separator + destDirectory);
 
         if (!destDir.exists()) {
             if(createDestDir)

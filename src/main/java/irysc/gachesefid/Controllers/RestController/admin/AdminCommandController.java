@@ -34,4 +34,15 @@ public class AdminCommandController {
     public ResponseEntity<Set<String>> test() {
         return adminCommandService.normalizeTags();
     }
+
+    @GetMapping("fillTeacherBio")
+    public String fillTeacherBio() { return adminCommandService.fillTeacherBio();}
+
+    @GetMapping("fixVideosBug")
+    public void fixVideosBug() { adminCommandService.fixVideosBug();}
+
+    @GetMapping(value = "/sitemap.xml", produces = "application/xml")
+    public ResponseEntity<String> generateCoursesSitemap() {
+        return adminCommandService.generateSitemap();
+    }
 }
