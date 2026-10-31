@@ -80,6 +80,10 @@ public class GeneralAPIRoutes extends Router {
     ) throws NotAccessException, UnAuthException, NotActivateAccountException {
         getAdminPrivilegeUserVoid(request);
         contentRepository.clearFromCache(contentId);
+
+        Document content = contentRepository.findById(contentId);
+        if (content != null && content.get("slug") != null)
+            contentRepository.clearFromCache(content.get("slug"));
     }
 
     @PostMapping(value = "clearIndividualVideoCache/{videoId}")

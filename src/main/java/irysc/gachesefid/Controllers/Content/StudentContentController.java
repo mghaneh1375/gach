@@ -19,6 +19,7 @@ import irysc.gachesefid.Models.OffCodeSections;
 import irysc.gachesefid.Models.OffCodeTypes;
 import org.bson.Document;
 import org.bson.conversions.Bson;
+import org.bson.types.Binary;
 import org.bson.types.ObjectId;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -482,13 +483,17 @@ public class StudentContentController {
         if (!afterBuy && !isFree && wantedSession.getInteger("price") > 0)
             return JSON_NOT_ACCESS;
 
+        Map<ObjectId, Utility.SessionExamProgress> progressBySession =
+                Utility.getSessionExamProgress(content, afterBuy ? userId : null);
+
         for (Document session : sessions) {
 
             if (!wantedSession.getString("chapter").equalsIgnoreCase(session.getString("chapter")))
                 continue;
 
             JSONObject jsonObject = Utility.sessionDigest(
-                    session, isAdmin, afterBuy, isFree, false, userId
+                    session, isAdmin, afterBuy, isFree, false, userId,
+                    isAdmin ? null : progressBySession.get(session.getObjectId("_id"))
             );
 
             jsonObject.put("selected", session.getObjectId("_id").equals(sessionId));
@@ -724,6 +729,15 @@ public class StudentContentController {
         if (std == null)
             return JSON_NOT_ACCESS;
 
+        Utility.SessionExamProgress sessionProgress = Utility.getSessionExamProgress(
+                content, sessionId, userId
+        );
+        if (sessionProgress == null || sessionProgress.locked)
+            return generateErr("برای شرکت در این آزمون ابتدا باید آزمون جلسه قبل را با موفقیت پشت سر بگذارید.");
+
+        if (sessionProgress.isPassed())
+            return generateErr("شما قبلا در این آزمون قبول شده‌اید.");
+
         Document quiz = contentQuizRepository.findById(
                 session.getObjectId("exam_id")
         );
@@ -737,34 +751,47 @@ public class StudentContentController {
                 studentsList, "_id", userId
         );
 
-        if (stdInQuiz != null)
-            return generateErr("شما یکبار در آزمون این جلسه شرکت کرده اید.");
-
         int neededTime = ContentQuizController.calcLenStatic(quiz);
         long curr = System.currentTimeMillis();
+        boolean isNewPerson = stdInQuiz == null;
+        boolean resumeAttempt = stdInQuiz != null && stdInQuiz.get("finish_at") == null &&
+                stdInQuiz.get("expire_at") instanceof Number &&
+                ((Number) stdInQuiz.get("expire_at")).longValue() >= curr;
 
-        stdInQuiz = new Document("start_at", curr)
-                .append("finish_at", null)
-                .append("_id", userId)
-                .append("expire_at", curr + neededTime * 1000L)
-                .append("answers", new byte[0]);
+        if (!resumeAttempt) {
+            Document newAttempt = new Document("start_at", curr)
+                    .append("finish_at", null)
+                    .append("_id", userId)
+                    .append("expire_at", curr + neededTime * 1000L)
+                    .append("answers", new Binary(new byte[0]));
 
-        studentsList.add(stdInQuiz);
+            if (stdInQuiz == null) {
+                studentsList.add(newAttempt);
+                quiz.put("registered", quiz.getInteger("registered") + 1);
+            } else {
+                int studentIdx = irysc.gachesefid.Utility.Utility.searchInDocumentsKeyValIdx(
+                        studentsList, "_id", userId
+                );
+                studentsList.set(studentIdx, newAttempt);
+            }
+            stdInQuiz = newAttempt;
+            contentQuizRepository.replaceOne(quiz.getObjectId("_id"), quiz);
+        }
 
-        quiz.put("registered", quiz.getInteger("registered") + 1);
-        contentQuizRepository.replaceOne(quiz.getObjectId("_id"), quiz);
+        int reminder = Math.max(0, (int) ((((Number) stdInQuiz.get("expire_at")).longValue() - curr) / 1000));
 
         JSONObject quizJSON = new JSONObject()
                 .put("title", quiz.getString("title"))
                 .put("id", quiz.getObjectId("_id").toString())
                 .put("generalMode", "content")
+                .put("returnPath", "/packages/" + content.getString("slug") + "/" + sessionId)
                 .put("questionsNo", quiz.get("questions", Document.class).getList("_ids", ObjectId.class).size())
                 .put("description", quiz.getOrDefault("description", ""))
                 .put("mode", quiz.getOrDefault("mode", "regular").toString())
                 .put("refresh", 2)
                 .put("duration", neededTime)
-                .put("reminder", neededTime)
-                .put("isNewPerson", true);
+                .put("reminder", reminder)
+                .put("isNewPerson", isNewPerson || !resumeAttempt);
 
         List<String> attaches = (List<String>) quiz.getOrDefault("attaches", new ArrayList<>());
         JSONArray jsonArray = new JSONArray();
@@ -774,7 +801,7 @@ public class StudentContentController {
 
         quizJSON.put("attaches", jsonArray);
 
-        return StudentQuizController.returnQuiz(quiz, null, false, quizJSON);
+        return StudentQuizController.returnQuiz(quiz, stdInQuiz, false, quizJSON);
     }
 
     public static String startFinalQuiz(ObjectId contentId, ObjectId userId) {
@@ -795,6 +822,11 @@ public class StudentContentController {
         if (std == null)
             return JSON_NOT_ACCESS;
 
+        Utility.SessionExamProgress finalExamProgress = Utility.getFinalExamProgress(content, userId);
+        if (finalExamProgress.locked)
+            return generateErr("برای شرکت در آزمون پایان دوره ابتدا باید آزمون جلسه «" +
+                    finalExamProgress.blockingSessionTitle + "» را با موفقیت پشت سر بگذارید.");
+
         if (std.containsKey("start_at"))
             return generateErr("شما یکبار در آزمون پایان دوره شرکت کرده اید.");
 
@@ -814,7 +846,7 @@ public class StudentContentController {
                     .append("finish_at", null)
                     .append("_id", userId)
                     .append("expire_at", curr + neededTime * 1000L)
-                    .append("answers", new byte[0]);
+                    .append("answers", new Binary(new byte[0]));
 
             if ((boolean) quiz.getOrDefault("permute", false))
                 stdDoc.append("question_indices", new ArrayList<>());
@@ -831,6 +863,7 @@ public class StudentContentController {
                 .put("title", quiz.getString("title"))
                 .put("id", quiz.getObjectId("_id").toString())
                 .put("generalMode", "content")
+                .put("returnPath", "/packages/" + content.getString("slug"))
                 .put("questionsNo", quiz.get("questions", Document.class).getList("_ids", ObjectId.class).size())
                 .put("description", quiz.getOrDefault("description", ""))
                 .put("mode", quiz.getOrDefault("mode", "regular").toString())
@@ -881,6 +914,8 @@ public class StudentContentController {
             String result = saveStudentAnswers(quiz, answers, stdDoc, contentQuizRepository);
             if (result.contains("nok"))
                 return result;
+
+            Utility.calculateContentQuizScore(quizId, studentId);
 
             return generateSuccessMsg("reminder", reminder,
                     new PairValue("refresh", Math.abs(new Random().nextInt(3)) + 3)

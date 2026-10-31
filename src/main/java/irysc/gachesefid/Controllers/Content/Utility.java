@@ -15,7 +15,9 @@ import org.json.JSONObject;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 import static irysc.gachesefid.Controllers.Certification.AdminCertification.addUserToContentCert;
@@ -24,6 +26,189 @@ import static irysc.gachesefid.Main.GachesefidApplication.*;
 import static irysc.gachesefid.Utility.StaticValues.*;
 
 public class Utility {
+
+    static class SessionExamProgress {
+        String status = "not_started";
+        Double score;
+        int minMark = 50;
+        boolean locked;
+        ObjectId blockingSessionId;
+        String blockingSessionTitle;
+
+        boolean isPassed() {
+            return "passed".equals(status);
+        }
+    }
+
+    static Double calculateContentQuizScore(ObjectId quizId, ObjectId userId) {
+        Document quiz = contentQuizRepository.findById(quizId);
+        if (quiz == null)
+            return null;
+
+        Document student = irysc.gachesefid.Utility.Utility.searchInDocumentsKeyVal(
+                quiz.getList("students", Document.class), "_id", userId
+        );
+
+        if (student == null || student.get("finish_at") == null)
+            return null;
+
+        try {
+            if (!student.containsKey("lessons") || !student.containsKey("subjects")) {
+                student.put("last_build", System.currentTimeMillis());
+                buildContentQuizTaraz(quiz, student);
+                quiz = contentQuizRepository.findById(quizId);
+                student = irysc.gachesefid.Utility.Utility.searchInDocumentsKeyVal(
+                        quiz.getList("students", Document.class), "_id", userId
+                );
+            }
+
+            if (student == null || !student.containsKey("lessons"))
+                return null;
+
+            if (student.get("score") instanceof Number)
+                return ((Number) student.get("score")).doubleValue();
+
+            int totalCorrect = 0;
+            int totalIncorrect = 0;
+            int totalWhites = 0;
+
+            for (Document lesson : student.getList("lessons", Document.class)) {
+                Object[] stats = QuizAbstract.decodeCustomQuiz(
+                        lesson.get("stat", Binary.class).getData()
+                );
+                totalWhites += (int) stats[0];
+                totalCorrect += (int) stats[1];
+                totalIncorrect += (int) stats[2];
+            }
+
+            int total = totalCorrect + totalIncorrect + totalWhites;
+            double score = 0;
+            if (total > 0) {
+                if ((boolean) quiz.getOrDefault("minus_mark", true))
+                    score = ((totalCorrect * 3.0 - totalIncorrect) * 100.0) / (3.0 * total);
+                else
+                    score = totalCorrect * 100.0 / total;
+            }
+
+            student.put("score", score);
+            contentQuizRepository.replaceOne(quizId, quiz);
+            return score;
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
+    private static SessionExamProgress getSingleSessionExamProgress(Document session, ObjectId userId) {
+        SessionExamProgress progress = new SessionExamProgress();
+        Object minMark = session.getOrDefault("min_mark", 50);
+        if (minMark instanceof Number)
+            progress.minMark = ((Number) minMark).intValue();
+
+        if (!session.containsKey("exam_id") || userId == null)
+            return progress;
+
+        Document quiz = contentQuizRepository.findById(session.getObjectId("exam_id"));
+        if (quiz == null)
+            return progress;
+
+        Document student = irysc.gachesefid.Utility.Utility.searchInDocumentsKeyVal(
+                quiz.getList("students", Document.class), "_id", userId
+        );
+
+        if (student == null)
+            return progress;
+
+        if (student.get("finish_at") == null) {
+            long expireAt = student.get("expire_at") instanceof Number
+                    ? ((Number) student.get("expire_at")).longValue() : 0;
+            progress.status = expireAt >= System.currentTimeMillis()
+                    ? "in_progress" : "failed";
+            return progress;
+        }
+
+        progress.score = calculateContentQuizScore(
+                session.getObjectId("exam_id"), userId
+        );
+        progress.status = progress.score != null && progress.score >= progress.minMark
+                ? "passed" : "failed";
+        return progress;
+    }
+
+    static Map<ObjectId, SessionExamProgress> getSessionExamProgress(
+            Document content, ObjectId userId
+    ) {
+        List<Document> sessions = new ArrayList<>(
+                content.getList("sessions", Document.class)
+        );
+        sessions.sort(Comparator.comparingInt(
+                session -> ((Number) session.getOrDefault("priority", 0)).intValue()
+        ));
+
+        Map<ObjectId, SessionExamProgress> result = new LinkedHashMap<>();
+        Document blocker = null;
+
+        for (Document session : sessions) {
+            SessionExamProgress progress = getSingleSessionExamProgress(session, userId);
+            if (blocker != null) {
+                progress.locked = true;
+                progress.blockingSessionId = blocker.getObjectId("_id");
+                progress.blockingSessionTitle = blocker.get("title").toString();
+            }
+            result.put(session.getObjectId("_id"), progress);
+
+            boolean visible = (boolean) session.getOrDefault("visibility", true);
+            if (blocker == null && visible && session.containsKey("exam_id") && !progress.isPassed())
+                blocker = session;
+        }
+
+        return result;
+    }
+
+    static SessionExamProgress getSessionExamProgress(
+            Document content, ObjectId sessionId, ObjectId userId
+    ) {
+        return getSessionExamProgress(content, userId).get(sessionId);
+    }
+
+    static SessionExamProgress getFinalExamProgress(Document content, ObjectId userId) {
+        Map<ObjectId, SessionExamProgress> allProgress = getSessionExamProgress(content, userId);
+        List<Document> sessions = new ArrayList<>(content.getList("sessions", Document.class));
+        sessions.sort(Comparator.comparingInt(
+                session -> ((Number) session.getOrDefault("priority", 0)).intValue()
+        ));
+
+        for (Document session : sessions) {
+            boolean visible = (boolean) session.getOrDefault("visibility", true);
+            SessionExamProgress progress = allProgress.get(session.getObjectId("_id"));
+            if (visible && session.containsKey("exam_id") && progress != null && !progress.isPassed()) {
+                SessionExamProgress finalProgress = new SessionExamProgress();
+                finalProgress.locked = true;
+                finalProgress.blockingSessionId = session.getObjectId("_id");
+                finalProgress.blockingSessionTitle = session.get("title").toString();
+                return finalProgress;
+            }
+        }
+
+        return new SessionExamProgress();
+    }
+
+    private static void addSessionExamProgress(
+            JSONObject jsonObject, SessionExamProgress progress
+    ) {
+        if (progress == null)
+            return;
+
+        jsonObject.put("examStatus", progress.status)
+                .put("minMark", progress.minMark)
+                .put("isLocked", progress.locked);
+
+        if (progress.score != null)
+            jsonObject.put("examScore", progress.score);
+
+        if (progress.blockingSessionId != null)
+            jsonObject.put("blockingSessionId", progress.blockingSessionId.toString())
+                    .put("blockingSessionTitle", progress.blockingSessionTitle);
+    }
 
     static Document returnIfNoRegistry(ObjectId id) throws InvalidFieldsException {
 
@@ -197,6 +382,10 @@ public class Utility {
         if (afterBuy && doc.containsKey("final_exam_id") && stdDoc != null) {
             ObjectId quizId = doc.getObjectId("final_exam_id");
             long curr = System.currentTimeMillis();
+            SessionExamProgress finalExamProgress = getFinalExamProgress(
+                    doc, stdDoc.getObjectId("_id")
+            );
+            boolean finalExamLocked = finalExamProgress.locked && !stdDoc.containsKey("start_at");
 
             if (stdDoc.containsKey("start_at") &&
                     !stdDoc.containsKey("check_cert") &&
@@ -220,45 +409,10 @@ public class Utility {
                 if (needCheck) {
                     double percent = -1;
                     if (doc.containsKey("final_exam_min_mark")) {
-                        Document quiz = contentQuizRepository.findById(quizId);
-                        if (quiz == null)
-                            throw new InvalidFieldsException("unknown2");
-
                         ObjectId userId = stdDoc.getObjectId("_id");
-
-                        Document stdDocInQuiz = irysc.gachesefid.Utility.Utility.searchInDocumentsKeyVal(
-                                quiz.getList("students", Document.class), "_id", userId
-                        );
-
-                        if (stdDocInQuiz == null)
-                            throw new InvalidFieldsException("unknown3");
-
-                        if (!stdDocInQuiz.containsKey("last_build")) {
-
-                            stdDocInQuiz.put("last_build", curr);
-                            buildContentQuizTaraz(quiz, stdDocInQuiz);
-
-                            quiz = contentQuizRepository.findById(quizId);
-                            stdDocInQuiz = irysc.gachesefid.Utility.Utility.searchInDocumentsKeyVal(
-                                    quiz.getList("students", Document.class), "_id", userId
-                            );
-
-                            int totalCorrect = 0;
-                            int totalInCorrect = 0;
-                            int totalWhites = 0;
-
-                            for (Document lesson : stdDocInQuiz.getList("lessons", Document.class)) {
-                                Object[] stats = QuizAbstract.decodeCustomQuiz(lesson.get("stat", Binary.class).getData());
-                                totalWhites += (int) stats[0];
-                                totalCorrect += (int) stats[1];
-                                totalInCorrect += (int) stats[2];
-                            }
-
-                            if ((boolean) quiz.getOrDefault("minus_mark", true))
-                                percent = ((totalCorrect * 3.0 - totalInCorrect) * 100.0) / (3.0 * (totalInCorrect + totalWhites + totalCorrect));
-                            else
-                                percent = totalCorrect * 100.0 / (totalInCorrect + totalWhites + totalCorrect);
-
+                        Double calculatedScore = calculateContentQuizScore(quizId, userId);
+                        if (calculatedScore != null) {
+                            percent = calculatedScore;
                             stdDoc.put("check_cert", percent >= doc.getInteger("final_exam_min_mark"));
                             contentRepository.replaceOne(doc.getObjectId("_id"), doc);
                         }
@@ -285,9 +439,15 @@ public class Utility {
             }
 
             jsonObject
-                    .put("quizStatus", stdDoc.containsKey("start_at") ? "result" : "start")
+                    .put("quizStatus", stdDoc.containsKey("start_at")
+                            ? "result" : finalExamLocked ? "locked" : "start")
+                    .put("finalExamLocked", finalExamLocked)
                     .put("finalExamId", quizId.toString())
             ;
+
+            if (finalExamLocked)
+                jsonObject.put("blockingSessionId", finalExamProgress.blockingSessionId.toString())
+                        .put("blockingSessionTitle", finalExamProgress.blockingSessionTitle);
 
             if ((boolean) stdDoc.getOrDefault("check_cert", false))
                 jsonObject.put("certStatus", "ready")
@@ -323,11 +483,20 @@ public class Utility {
         if (isSessionsNeeded) {
             List<Document> sessions = doc.getList("sessions", Document.class);
             JSONArray sessionsJSON = new JSONArray();
+            ObjectId progressUserId = afterBuy && stdDoc != null
+                    ? stdDoc.getObjectId("_id") : null;
+            Map<ObjectId, SessionExamProgress> progressBySession = getSessionExamProgress(
+                    doc, progressUserId
+            );
 
             for (Document session : sessions) {
                 if (!isAdmin && !afterBuy && !session.getBoolean("visibility")) continue;
                 sessionsJSON.put(
-                        sessionDigest(session, false, afterBuy, doc.getInteger("price") == 0, true, null)
+                        sessionDigest(
+                                session, false, afterBuy,
+                                doc.getInteger("price") == 0, true, progressUserId,
+                                isAdmin ? null : progressBySession.get(session.getObjectId("_id"))
+                        )
                 );
             }
             jsonObject.put("sessions", sessionsJSON);
@@ -363,7 +532,7 @@ public class Utility {
     static JSONObject sessionDigest(
             Document doc, boolean isAdmin,
             boolean afterBuy, boolean isFree, boolean returnFree,
-            ObjectId userId
+            ObjectId userId, SessionExamProgress progress
     ) {
 
         if (doc == null)
@@ -382,31 +551,31 @@ public class Utility {
                 .put("description", doc.get("description"))
                 .put("attachesCount", attaches.size());
 
-        if (doc.containsKey("exam_id") && (afterBuy || isAdmin)) {
+        if (doc.containsKey("exam_id") && (afterBuy || isAdmin || isFree)) {
             jsonObject
                     .put("examId", doc.getObjectId("exam_id").toString())
                     .put("hasExam", true)
-                    .put("minMark", doc.getOrDefault("min_mark", -1))
+                    .put("minMark", doc.getOrDefault("min_mark", 50))
             ;
 
-            Document exam = contentQuizRepository.findById(doc.getObjectId("exam_id"));
-            boolean canDoQuiz = false;
-
-            if (exam != null)
-                canDoQuiz = irysc.gachesefid.Utility.Utility.searchInDocumentsKeyValIdx(
-                        exam.getList("students", Document.class), "_id", userId
-                ) == -1;
-
-            jsonObject.put("canDoQuiz", canDoQuiz);
+            addSessionExamProgress(jsonObject, progress);
+            boolean canDoQuiz = userId != null && progress != null && !progress.locked &&
+                    !"passed".equals(progress.status);
+            jsonObject.put("canDoQuiz", canDoQuiz)
+                    .put("canReviewQuiz", progress != null && progress.score != null);
         } else
             jsonObject.put("hasExam", false);
+
+        if (progress != null && !jsonObject.has("isLocked"))
+            addSessionExamProgress(jsonObject, progress);
 
         if (isAdmin)
             jsonObject.put("visibility", doc.get("visibility"))
                     .put("priority", doc.get("priority"))
                     .put("hasVideo", doc.containsKey("video") && doc.get("video") != null);
 
-        if (isAdmin || afterBuy || doc.getInteger("price") == 0 || isFree) {
+        boolean isUnlocked = progress == null || !progress.locked;
+        if ((isAdmin || afterBuy || doc.getInteger("price") == 0 || isFree) && isUnlocked) {
 
             if (!returnFree && !afterBuy && isFree && doc.getInteger("price") > 0) {
                 return jsonObject;

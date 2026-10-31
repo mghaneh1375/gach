@@ -216,7 +216,7 @@ public class AdminReportController {
 
         long curr = System.currentTimeMillis();
 
-        if (!std.containsKey("last_build")) {
+        if (!std.containsKey("lessons") || !std.containsKey("subjects")) {
             std.put("last_build", curr);
             try {
                 buildContentQuizTaraz(doc, std);
