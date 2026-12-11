@@ -1,5 +1,9 @@
 package irysc.gachesefid.Service.admin;
 
+import static irysc.gachesefid.Main.GachesefidApplication.courseIntroductionRepository;
+import static irysc.gachesefid.Utility.StaticValues.JSON_OK;
+import static irysc.gachesefid.Utility.Utility.generateSuccessMsg;
+
 import irysc.gachesefid.DB.Repository;
 import irysc.gachesefid.Dto.courseIntroduction.AddSeoToIntroductionCourseDto;
 import irysc.gachesefid.Dto.courseIntroduction.CourseDigestDto;
@@ -8,6 +12,11 @@ import irysc.gachesefid.Dto.courseIntroduction.SuggestionDto;
 import irysc.gachesefid.Exception.InvalidFieldsException;
 import irysc.gachesefid.Kavenegar.utils.PairValue;
 import irysc.gachesefid.Utility.Utility;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Objects;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.bson.Document;
 import org.bson.types.ObjectId;
@@ -17,22 +26,13 @@ import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Objects;
-import java.util.stream.Collectors;
-
-import static irysc.gachesefid.Main.GachesefidApplication.courseIntroductionRepository;
-import static irysc.gachesefid.Utility.StaticValues.JSON_OK;
-import static irysc.gachesefid.Utility.Utility.generateSuccessMsg;
-
 @Service
 @RequiredArgsConstructor
 public class AdminCourseIntroductionService {
 
     public String list() {
-        return generateSuccessMsg("data", courseIntroductionRepository.find(null, null)
+        return generateSuccessMsg(
+            courseIntroductionRepository.find(null, null)
                 .stream().map(document -> new JSONObject()
                         .put("title", document.getString("title"))
                         .put("description", document.getString("description"))
@@ -45,12 +45,13 @@ public class AdminCourseIntroductionService {
     public String get(String slug) {
         Document document = courseIntroductionRepository.findBySecKey(slug);
         if (document == null)
-            return generateSuccessMsg("data", new JSONObject()
+            return generateSuccessMsg(new JSONObject()
                     .put("title", "")
                     .put("description", "")
             );
 
-        return generateSuccessMsg("data", new JSONObject()
+        return generateSuccessMsg(
+            new JSONObject()
                 .put("title", document.getString("title"))
                 .put("description", document.getString("description"))
                 .put("digest", document.getString("digest"))
@@ -71,11 +72,12 @@ public class AdminCourseIntroductionService {
         ArrayList<Document> docs = courseIntroductionRepository.find(null, null);
         Document generalCache = Repository.isInCache("general", "first");
 
-        return generateSuccessMsg("data", docs.stream().map(document -> {
+        return generateSuccessMsg(
+            docs.stream().map(document -> {
                     String courseTitle = document.getString("title").replace("-", " ");
                     List<SuggestionDto> suggestions = new ArrayList<>();
                     if (generalCache != null && generalCache.containsKey("bestContentsPerCourse")) {
-                        List<PairValue> contentSuggestions = ((HashMap<String, List<PairValue>>) (generalCache.get("bestContentsPerCourse", HashMap.class))).getOrDefault(courseTitle, null);
+                        List<PairValue> contentSuggestions = ((HashMap<String, List<PairValue>>) generalCache.get("bestContentsPerCourse", HashMap.class)).getOrDefault(courseTitle, null);
                         if (contentSuggestions != null)
                             suggestions.addAll(contentSuggestions
                                     .stream()
@@ -94,33 +96,34 @@ public class AdminCourseIntroductionService {
                             .advisors(
                                     generalCache == null || !generalCache.containsKey("advisorsPerCourse")
                                             ? 0
-                                            : ((HashMap<String, Integer>) (generalCache.get("advisorsPerCourse", HashMap.class))).getOrDefault(courseTitle, 0)
+                                            : ((HashMap<String, Integer>) generalCache.get("advisorsPerCourse", HashMap.class)).getOrDefault(courseTitle, 0)
                             )
                             .packages(
                                     generalCache == null || !generalCache.containsKey("contentsPerCourse")
                                             ? 0
-                                            : ((HashMap<String, Integer>) (generalCache.get("contentsPerCourse", HashMap.class))).getOrDefault(courseTitle, 0)
+                                            : ((HashMap<String, Integer>) generalCache.get("contentsPerCourse", HashMap.class)).getOrDefault(courseTitle, 0)
                             )
                             .videos(
                                     generalCache == null || !generalCache.containsKey("videosPerCourse")
                                             ? 0
-                                            : ((HashMap<String, Integer>) (generalCache.get("videosPerCourse", HashMap.class))).getOrDefault(courseTitle, 0)
+                                            : ((HashMap<String, Integer>) generalCache.get("videosPerCourse", HashMap.class)).getOrDefault(courseTitle, 0)
                             )
                             .suggestions(suggestions)
                             .openQuizzes(
                                     generalCache == null || !generalCache.containsKey("openQuizzesPerCourse")
                                             ? 0
-                                            : ((HashMap<String, Integer>) (generalCache.get("openQuizzesPerCourse", HashMap.class))).getOrDefault(courseTitle, 0)
+                                            : ((HashMap<String, Integer>) generalCache.get("openQuizzesPerCourse", HashMap.class)).getOrDefault(courseTitle, 0)
                             )
                             .iryscQuizzes(
                                     generalCache == null || !generalCache.containsKey("iryscQuizzesPerCourse")
                                             ? 0
-                                            : ((HashMap<String, Integer>) (generalCache.get("iryscQuizzesPerCourse", HashMap.class))).getOrDefault(courseTitle, 0)
+                                            : ((HashMap<String, Integer>) generalCache.get("iryscQuizzesPerCourse", HashMap.class
+                                      )).getOrDefault(courseTitle, 0)
                             )
                             .questions(
                                     generalCache == null || !generalCache.containsKey("questionsPerCourse")
                                             ? 0
-                                            : ((HashMap<String, Integer>) (generalCache.get("questionsPerCourse", HashMap.class))).getOrDefault(courseTitle, 0)
+                                            : ((HashMap<String, Integer>) generalCache.get("questionsPerCourse", HashMap.class)).getOrDefault(courseTitle, 0)
                             )
                             .build();
                 }).collect(Collectors.toList())
@@ -207,8 +210,8 @@ public class AdminCourseIntroductionService {
             throw new InvalidFieldsException("id is incorrect");
 
         List<Document> seoList = (List<Document>) document.getOrDefault("seo_list", new ArrayList<>());
-        return generateSuccessMsg("data",
-                seoList
+        return generateSuccessMsg(
+            seoList
                         .stream()
                         .map(document1 -> new JSONObject()
                                 .put("keyword", document1.getString("keyword"))

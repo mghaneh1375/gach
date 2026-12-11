@@ -1,12 +1,12 @@
 package irysc.gachesefid.Dto;
 
+import irysc.gachesefid.entity.quiz.separated.ExamMetadataView;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.databind.annotation.JsonSerialize;
 import irysc.gachesefid.Dto.Serializer.LongDateSerialization;
 import irysc.gachesefid.Dto.Serializer.ObjectIdSerializer;
 import lombok.Builder;
 import lombok.Data;
-import org.bson.Document;
 import org.bson.types.ObjectId;
 
 import java.util.List;
@@ -34,42 +34,17 @@ public class QuizDigestDto {
     @JsonInclude(JsonInclude.Include.NON_NULL)
     private String mode;
 
-    public static QuizDigestDto buildFromDoc(Document doc) {
+    public static QuizDigestDto fromExam(ExamMetadataView exam) {
         return QuizDigestDto
                 .builder()
-                .id(doc.getObjectId("_id"))
-                .title(doc.getString("title"))
-                .mode(
-                        doc.containsKey("mode")
-                                ? doc.getString("mode")
-                                : null
-                )
-                .tags(
-                        doc.containsKey("tags")
-                                ? doc.getList("tags", String.class)
-                                : null
-                )
-                .startRegistry(
-                        doc.containsKey("start_registry")
-                                ? doc.getLong("start_registry")
-                                : null
-                )
-                .endRegistry(
-                        doc.containsKey("end_registry")
-                                ? doc.getLong("end_registry")
-                                : null
-                )
-                .start(
-                        doc.containsKey("start")
-                                ? doc.getLong("start")
-                                : null
-                )
-                .end(
-                        doc.containsKey("end")
-                                ? doc.getLong("end")
-                                : null
-                )
+                .id((ObjectId) exam.getId())
+                .title(exam.getTitle())
+                .mode(exam.getMode() == null ? null : exam.getMode().getName())
+                .tags(exam.getTags())
+                .startRegistry(exam.getStartRegistry())
+                .endRegistry(exam.getEndRegistry())
+                .start(exam.getStart())
+                .end(exam.getEnd())
                 .build();
     }
-
 }

@@ -1,5 +1,34 @@
 package irysc.gachesefid.Controllers.Quiz;
 
+import irysc.gachesefid.entity.quiz.separated.ExamReportStatus;
+import org.bson.types.Binary;
+
+import java.util.Map;
+
+import irysc.gachesefid.DB.SeparatedQuizRepository;
+import irysc.gachesefid.DB.SeparatedQuizRepository.MarkingProgress;
+import irysc.gachesefid.entity.quiz.separated.ExamCorrector;
+import irysc.gachesefid.entity.quiz.separated.ExamTashrihiAnswer;
+import irysc.gachesefid.entity.quiz.separated.ExamQuestions;
+import irysc.gachesefid.entity.quiz.separated.ExamStatistics;
+import irysc.gachesefid.entity.quiz.separated.ExamRanking;
+import irysc.gachesefid.entity.quiz.separated.StorageModel;
+import irysc.gachesefid.entity.quiz.separated.ExamGeneralStatistics;
+import irysc.gachesefid.entity.quiz.separated.ExamReportData;
+import irysc.gachesefid.entity.quiz.separated.ExamStudentResultData;
+import irysc.gachesefid.entity.quiz.separated.ExamStudent;
+import irysc.gachesefid.entity.quiz.separated.ExamRecord;
+import irysc.gachesefid.Service.Quiz.QuizEnrollmentService;
+import irysc.gachesefid.Dto.Quiz.ExamResponses;
+import irysc.gachesefid.entity.quiz.separated.ExamMetadata;
+
+import static com.mongodb.client.model.Filters.and;
+import static com.mongodb.client.model.Filters.eq;
+import static irysc.gachesefid.Controllers.Quiz.Utility.*;
+import static irysc.gachesefid.Main.GachesefidApplication.*;
+import static irysc.gachesefid.Utility.StaticValues.*;
+import static irysc.gachesefid.Utility.Utility.*;
+
 import com.mongodb.client.model.Sorts;
 import irysc.gachesefid.Controllers.Question.Utilities;
 import irysc.gachesefid.DB.Common;
@@ -14,11 +43,6 @@ import irysc.gachesefid.Models.KindQuiz;
 import irysc.gachesefid.Utility.StaticValues;
 import irysc.gachesefid.Utility.Utility;
 import irysc.gachesefid.Validator.EnumValidatorImp;
-import org.bson.Document;
-import org.bson.conversions.Bson;
-import org.bson.types.ObjectId;
-import org.json.JSONArray;
-import org.json.JSONObject;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -26,26 +50,25 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.stream.Collectors;
 
-import static com.mongodb.client.model.Filters.and;
-import static com.mongodb.client.model.Filters.eq;
-import static irysc.gachesefid.Controllers.Quiz.Utility.*;
-import static irysc.gachesefid.Main.GachesefidApplication.*;
-import static irysc.gachesefid.Utility.StaticValues.*;
-import static irysc.gachesefid.Utility.Utility.*;
+import org.bson.Document;
+import org.bson.conversions.Bson;
+import org.bson.types.ObjectId;
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 public class TashrihiQuizController extends QuizAbstract {
 
     //duration is optional field and if exist entity will be a tashrihi quiz
     // and else will be a HW
-    private final static String[] mandatoryFields = {
+    private static final String[] mandatoryFields = {
             "showResultsAfterCorrection",
             "showResultsAfterCorrectionNotLoginUsers",
             "isUploadable", "isRegistrable",
-            "isQRNeeded", "priority"
+            "isQRNeeded", "priority",
     };
 
-    private final static String[] forbiddenFields = {
-            "paperTheme", "database", "minusMark", "maxTry", "shouldComplete", "maxTeams", "perTeam"
+    private static final String[] forbiddenFields = {
+            "paperTheme", "database", "minusMark", "maxTry", "shouldComplete", "maxTeams", "perTeam",
     };
 
     public static String corrector(Common db, ObjectId userId, ObjectId quizId, ObjectId correctorId) {
@@ -116,7 +139,7 @@ public class TashrihiQuizController extends QuizAbstract {
             }
 
 
-            return generateSuccessMsg("data",
+            return generateSuccessMsg(
                     new JSONObject()
                             .put("allQuestions", allCorrectorQuestions)
                             .put("allMarked", allMarkedQuestions)
@@ -201,11 +224,12 @@ public class TashrihiQuizController extends QuizAbstract {
 
             db.replaceOne(quizId, quiz);
 
-            return generateSuccessMsg("data", new JSONObject()
-                    .put("id", id.toString())
-                    .put("name", user.getString("first_name") + " " + user.getString("last_name"))
-                    .put("questions", 0)
-                    .put("students", 0)
+            return generateSuccessMsg(
+                    new JSONObject()
+                            .put("id", id.toString())
+                            .put("name", user.getString("first_name") + " " + user.getString("last_name"))
+                            .put("questions", 0)
+                            .put("students", 0)
             );
         } catch (InvalidFieldsException e) {
             return generateErr(e.getMessage());
@@ -237,7 +261,7 @@ public class TashrihiQuizController extends QuizAbstract {
                 );
             }
 
-            return generateSuccessMsg("data", jsonArray);
+            return generateSuccessMsg(jsonArray);
 
         } catch (InvalidFieldsException e) {
             return generateErr(e.getMessage());
@@ -245,9 +269,7 @@ public class TashrihiQuizController extends QuizAbstract {
     }
 
     public static String create(ObjectId userId, JSONObject jsonObject, String mode) {
-
         try {
-
             checkFields(mandatoryFields, forbiddenFields, jsonObject);
             jsonObject.put("mode", KindQuiz.TASHRIHI.getName());
 
@@ -255,8 +277,7 @@ public class TashrihiQuizController extends QuizAbstract {
                     !jsonObject.has("price") ||
                             !jsonObject.has("startRegistry") ||
                             !jsonObject.has("endRegistry")
-            )
-            )
+            ))
                 return generateErr("لطفا تمام فیلدهای لازم را پر نمایید");
 
             if (jsonObject.getBoolean("isUploadable") && (
@@ -265,28 +286,17 @@ public class TashrihiQuizController extends QuizAbstract {
             ))
                 return generateErr("لطفا تمام فیلدهای لازم را پر نمایید");
 
-            if (jsonObject.getBoolean("isQRNeeded") && (
-                    jsonObject.has("duration")
-            ))
+            if (jsonObject.getBoolean("isQRNeeded") && jsonObject.has("duration"))
                 return generateErr("فیلد مدت آزمون نامعتبر است");
 
-            Document newDoc = QuizController.store(userId, jsonObject, mode);
-            iryscQuizRepository.insertOne(newDoc);
-
-            return irysc.gachesefid.Utility.Utility.generateSuccessMsg(
-                    "quiz", new TashrihiQuizController()
-                            .convertDocToJSON(newDoc, false, true,
-                                    false, false
-                            )
-            );
-
-
+            ExamMetadata metadata = QuizController.createMetadata(userId, jsonObject);
+            iryscQuizRepository.create(metadata);
+            return generateSuccessMsg("quiz", ExamResponses.quiz(metadata, AllKindQuiz.IRYSC, null, false, true, false, false));
         } catch (InvalidFieldsException e) {
             return irysc.gachesefid.Utility.Utility.generateErr(
                     e.getMessage()
             );
         }
-
     }
 
     // rebuild list on each call
@@ -484,7 +494,7 @@ public class TashrihiQuizController extends QuizAbstract {
                 }
             }
 
-            return Utility.generateSuccessMsg("data", jsonArray);
+            return Utility.generateSuccessMsg(jsonArray);
 
         } catch (InvalidFieldsException e) {
             return e.getMessage();
@@ -667,8 +677,7 @@ public class TashrihiQuizController extends QuizAbstract {
             JSONObject quizJSON = new JSONObject()
                     .put("title", quiz.getString("title"))
                     .put("id", quiz.getObjectId("_id").toString())
-                    .put("generalMode",
-                            db instanceof IRYSCQuizRepository ? AllKindQuiz.IRYSC.getName() : "school")
+                    .put("generalMode", "school")
                     .put("questionsNo", quiz.get("questions", Document.class).getList("_ids", ObjectId.class).size())
                     .put("description", quiz.getOrDefault("desc", ""))
                     .put("descriptionAfter", quiz.getOrDefault("desc_after", ""))
@@ -676,19 +685,20 @@ public class TashrihiQuizController extends QuizAbstract {
                     .put("attaches", jsonArray);
 
 
-            return Utility.generateSuccessMsg("data", new JSONObject()
-                    .put("allMarked", allMarked)
-                    .put("quizInfo", quizJSON)
-                    .put("student", new JSONObject()
-                            .put("name", user.getString("first_name") + " " + user.getString("last_name"))
-                            .put("id", student.getObjectId("_id").toString())
-                    )
-                    .put("answers", irysc.gachesefid.Controllers.Quiz.Utility.getTashrihiQuestions(
-                            true, true, (boolean) quiz.getOrDefault("is_q_r_needed", false),
-                            quiz.get("questions", Document.class),
-                            student.getList("answers", Document.class),
-                            db instanceof IRYSCQuizRepository ? IRYSCQuizRepository.FOLDER : SchoolQuizRepository.FOLDER
-                    ))
+            return Utility.generateSuccessMsg(
+                    new JSONObject()
+                            .put("allMarked", allMarked)
+                            .put("quizInfo", quizJSON)
+                            .put("student", new JSONObject()
+                                    .put("name", user.getString("first_name") + " " + user.getString("last_name"))
+                                    .put("id", student.getObjectId("_id").toString())
+                            )
+                            .put("answers", irysc.gachesefid.Controllers.Quiz.Utility.getTashrihiQuestions(
+                                    true, true, (boolean) quiz.getOrDefault("is_q_r_needed", false),
+                                    quiz.get("questions", Document.class),
+                                    student.getList("answers", Document.class),
+                                     SchoolQuizRepository.FOLDER
+                            ))
             );
 
         } catch (InvalidFieldsException e) {
@@ -718,8 +728,7 @@ public class TashrihiQuizController extends QuizAbstract {
             JSONObject quizJSON = new JSONObject()
                     .put("title", quiz.getString("title"))
                     .put("id", quiz.getObjectId("_id").toString())
-                    .put("generalMode",
-                            db instanceof IRYSCQuizRepository ? AllKindQuiz.IRYSC.getName() : "school")
+                    .put("generalMode", "school")
                     .put("questionsNo", quiz.get("questions", Document.class).getList("_ids", ObjectId.class).size())
                     .put("description", quiz.getOrDefault("desc", ""))
                     .put("descriptionAfter", quiz.getOrDefault("desc_after", ""))
@@ -728,15 +737,16 @@ public class TashrihiQuizController extends QuizAbstract {
                     .put("attaches", jsonArray);
 
 
-            return Utility.generateSuccessMsg("data", new JSONObject()
-                    .put("allMarked", allMarked)
-                    .put("quizInfo", quizJSON)
-                    .put("answers", irysc.gachesefid.Controllers.Quiz.Utility.getTashrihiQuestions(
-                            true, true, (boolean) quiz.getOrDefault("is_q_r_needed", false),
-                            quiz.get("questions", Document.class),
-                            student.getList("answers", Document.class),
-                            db instanceof IRYSCQuizRepository ? IRYSCQuizRepository.FOLDER : SchoolQuizRepository.FOLDER
-                    ))
+            return Utility.generateSuccessMsg(
+                    new JSONObject()
+                            .put("allMarked", allMarked)
+                            .put("quizInfo", quizJSON)
+                            .put("answers", irysc.gachesefid.Controllers.Quiz.Utility.getTashrihiQuestions(
+                                    true, true, (boolean) quiz.getOrDefault("is_q_r_needed", false),
+                                    quiz.get("questions", Document.class),
+                                    student.getList("answers", Document.class),
+                                     SchoolQuizRepository.FOLDER
+                            ))
             );
 
         } catch (InvalidFieldsException e) {
@@ -804,8 +814,7 @@ public class TashrihiQuizController extends QuizAbstract {
             JSONObject quizJSON = new JSONObject()
                     .put("title", quiz.getString("title"))
                     .put("id", quiz.getObjectId("_id").toString())
-                    .put("generalMode",
-                            db instanceof IRYSCQuizRepository ? AllKindQuiz.IRYSC.getName() : "school")
+                    .put("generalMode", "school")
                     .put("questionsNo", quiz.get("questions", Document.class).getList("_ids", ObjectId.class).size())
                     .put("description", quiz.getOrDefault("desc", ""))
                     .put("descriptionAfter", quiz.getOrDefault("desc_after", ""))
@@ -838,7 +847,7 @@ public class TashrihiQuizController extends QuizAbstract {
 
             boolean correctWithQR = (boolean) quiz.getOrDefault("is_q_r_needed", false);
             String prefix;
-            String folder = db instanceof IRYSCQuizRepository ? IRYSCQuizRepository.FOLDER : SchoolQuizRepository.FOLDER;
+            String folder =  SchoolQuizRepository.FOLDER;
 
             if (correctWithQR) {
                 prefix = StaticValues.STATICS_SERVER;
@@ -896,11 +905,12 @@ public class TashrihiQuizController extends QuizAbstract {
                 data.put(questionObj);
             }
 
-            return Utility.generateSuccessMsg("data", new JSONObject()
-                    .put("allMarked", allMarked)
-                    .put("quizInfo", quizJSON)
-                    .put("qIdx", qIdx + 1)
-                    .put("answers", data)
+            return Utility.generateSuccessMsg(
+                    new JSONObject()
+                            .put("allMarked", allMarked)
+                            .put("quizInfo", quizJSON)
+                            .put("qIdx", qIdx + 1)
+                            .put("answers", data)
             );
 
         } catch (InvalidFieldsException e) {
@@ -924,22 +934,23 @@ public class TashrihiQuizController extends QuizAbstract {
 
         if (mode == null || mode.equals(GeneralKindQuiz.IRYSC.getName())) {
 
-            ArrayList<Document> docs = iryscQuizRepository.find(and(filters),
-                    TASHRIHI_QUIZ_DIGEST_FOR_TEACHERS, Sorts.descending("start")
-            );
+            List<ExamMetadata> exams = iryscQuizRepository.metadata(and(filters),
+                    new Document("title", 1).append("start", 1).append("end", 1).append("correctors", 1),
+                    Sorts.descending("start"), 0, 0);
 
-            for (Document doc : docs) {
-
-                Document corrector = Utility.searchInDocumentsKeyVal(
-                        doc.getList("correctors", Document.class),
-                        "user_id", userId
-                );
-
+            for (ExamMetadata exam : exams) {
+                ExamCorrector corrector = exam.getCorrectors().stream()
+                        .filter(row -> userId.equals(row.getUserId())).findFirst().orElse(null);
                 if (corrector == null)
                     continue;
 
-                JSONObject jsonObject = convertTashrihiQuizToJSONDigestForTeachers(doc, corrector, "irysc");
-                tasks.put(jsonObject);
+                MarkingProgress progress = iryscQuizRepository.markingProgress(exam.getId(), corrector);
+                tasks.put(new JSONObject()
+                        .put("start", exam.getStart() == null ? "..." : Utility.getSolarDate(exam.getStart()))
+                        .put("end", exam.getEnd() == null ? "..." : Utility.getSolarDate(exam.getEnd()))
+                        .put("title", exam.getTitle()).put("id", exam.getId().toString()).put("mode", "irysc")
+                        .put("allCorrectorQuestions", progress.getAssigned())
+                        .put("allMarkedQuestions", progress.getMarked()));
             }
         }
 
@@ -966,7 +977,7 @@ public class TashrihiQuizController extends QuizAbstract {
 
         }
 
-        return Utility.generateSuccessMsg("data", tasks);
+        return Utility.generateSuccessMsg(tasks);
 
     }
 
@@ -1076,55 +1087,7 @@ public class TashrihiQuizController extends QuizAbstract {
     @Override
     public List<Document> registry(ObjectId studentId, String phone, String mail,
                                    List<ObjectId> quizIds, int paid, ObjectId transactionId, String stdName) {
-        ArrayList<Document> added = new ArrayList<>();
-        List<Document> registrableQuizzes = new ArrayList<>();
-        int totalPrice = 0;
-
-        for (ObjectId quizId : quizIds) {
-            try {
-                Document quiz = iryscQuizRepository.findById(quizId);
-                if (quiz == null || !quiz.getOrDefault("mode", "regular").toString().equalsIgnoreCase("tashrihi"))
-                    continue;
-
-                List<Document> students = quiz.getList("students", Document.class);
-                if (irysc.gachesefid.Utility.Utility.searchInDocumentsKeyValIdx(
-                        students, "_id", studentId
-                ) != -1)
-                    continue;
-
-                registrableQuizzes.add(quiz);
-                totalPrice += quiz.getInteger("price");
-            } catch (Exception ignore) {
-            }
-        }
-
-        double offPercent = totalPrice == 0 ? 1.0 : Math.max(((totalPrice - paid) * 1.0) / totalPrice, 0);
-        long curr = System.currentTimeMillis();
-        registrableQuizzes.forEach(quiz -> {
-            Document stdDoc = new Document("_id", studentId)
-                    .append("paid", (int) ((1.0 - offPercent) * quiz.getInteger("price")))
-                    .append("register_at", System.currentTimeMillis())
-                    .append("finish_at", null)
-                    .append("start_at", null)
-                    .append("all_marked", false)
-                    .append("answers", new ArrayList<>());
-
-            quiz.getList("students", Document.class).add(stdDoc);
-            added.add(stdDoc);
-            quiz.put("registered", (int) quiz.getOrDefault("registered", 0) + 1);
-
-            iryscQuizRepository.replaceOne(
-                    quiz.getObjectId("_id"), quiz
-            );
-
-            if (transactionId != null && mail != null) {
-                new Thread(() -> sendMail(mail, SERVER + "recp/" + transactionId, "successQuiz", stdName)).start();
-            }
-
-            //todo : send notif
-        });
-
-        return added;
+        return QuizEnrollmentService.registry(iryscQuizRepository, KindQuiz.TASHRIHI, studentId, mail, quizIds, paid, transactionId, stdName);
     }
 
     @Override
@@ -1265,10 +1228,6 @@ public class TashrihiQuizController extends QuizAbstract {
         return jsonObject;
     }
 
-    void createTaraz(Document quiz) {
-        new TashrihiQuizController.Taraz(quiz, iryscQuizRepository);
-    }
-
     static class Taraz {
 
         public ArrayList<byte[]> questionStats;
@@ -1276,6 +1235,8 @@ public class TashrihiQuizController extends QuizAbstract {
         HashMap<ObjectId, List<TarazRanking>> subjectsTarazRanking = new HashMap<>();
         HashMap<ObjectId, ObjectId> statesDic = new HashMap<>();
         private Document quiz;
+        private ExamRecord exam;
+        private final Map<Object, ExamStudentResultData> computedResults = new HashMap<>();
         private ArrayList<TashrihiQuestionStat> lessonsStat;
         private ArrayList<TashrihiQuestionStat> subjectsStat;
         private List<Document> questionsList;
@@ -1292,9 +1253,56 @@ public class TashrihiQuizController extends QuizAbstract {
         private HashMap<Object, Integer> stateSkip;
         private HashMap<ObjectId, Double> cityOldT;
         private HashMap<Object, Double> stateOldT;
-        private ArrayList<Document> rankingList;
+        private ArrayList<ExamRanking> rankingList;
         private List<Document> subjectsGeneralStat;
         private List<Document> lessonsGeneralStat;
+
+        Taraz(ExamRecord before, SeparatedQuizRepository repository) {
+            this.exam = before;
+            ExamQuestions questions = before.getMetadata().getQuestions();
+            questionIds = questions.getIds() == null ? new ArrayList<>() : questions.getIds().stream().map(id -> (ObjectId) id).collect(Collectors.toList());
+            marks = questions.getMarks() == null ? new ArrayList<>() : questions.getMarks().stream().map(Number::doubleValue).collect(Collectors.toList());
+            lessonsStat = new ArrayList<>();
+            subjectsStat = new ArrayList<>();
+            questionsList = new ArrayList<>();
+            studentsStat = new ArrayList<>();
+            questionStats = new ArrayList<>();
+            rankingList = new ArrayList<>();
+            states = new HashMap<>();
+            usersCities = new HashMap<>();
+            cityRanking = new HashMap<>();
+            stateRanking = new HashMap<>();
+            citySkip = new HashMap<>();
+            stateSkip = new HashMap<>();
+            cityOldT = new HashMap<>();
+            stateOldT = new HashMap<>();
+            subjectsGeneralStat = new ArrayList<>();
+            lessonsGeneralStat = new ArrayList<>();
+            fetchQuestions();
+            initStudentStats();
+            doCorrectStudents();
+            calcSubjectMarkSum();
+            calcLessonMarkSum();
+            calcSubjectsStandardDeviationAndTaraz();
+            calcLessonsStandardDeviationAndTaraz();
+            for (TashrihiQuestionStat student : studentsStat) student.calculateTotalTaraz();
+            studentsStat.sort(TashrihiQuestionStat::compareTo);
+            fetchUsersData();
+            saveStudentsStats();
+            prepareForCityRanking();
+            calcCityRanking();
+            calcSubjectsStats();
+            calcLessonsStats();
+            ExamReportData report = new ExamReportData();
+            report.setRankingList(rankingList);
+            report.setReportStatus(ExamReportStatus.READY);
+            ExamGeneralStatistics general = new ExamGeneralStatistics();
+            general.setLessons(lessonsGeneralStat.stream().map(row -> StorageModel.fromMap(row, ExamStatistics.class)).collect(Collectors.toList()));
+            general.setSubjects(subjectsGeneralStat.stream().map(row -> StorageModel.fromMap(row, ExamStatistics.class)).collect(Collectors.toList()));
+            report.setGeneralStat(general);
+            report.setQuestionStat(questionStats);
+            repository.publishGrading(before, report, computedResults);
+        }
 
         Taraz(Document quiz, Common db) {
 
@@ -1417,11 +1425,21 @@ public class TashrihiQuizController extends QuizAbstract {
         }
 
         private void initStudentStats() {
+            if (exam != null) {
+                for (ExamStudent student : exam.getStudents()) {
+                    Map<Object, Double> marks = new HashMap<>();
+                    if (student.getAttempt().getAnswers() != null && student.getAttempt().getAnswers().getTashrihiAnswers() != null)
+                        for (ExamTashrihiAnswer answer : student.getAttempt().getAnswers().getTashrihiAnswers())
+                            marks.putIfAbsent(answer.getQuestionId(), answer.getMark() == null ? 0.0 : answer.getMark());
+                    studentsStat.add(new TashrihiQuestionStat((ObjectId) student.getId(), "", marks));
+                }
+                return;
+            }
             for (Document student : students) {
-                studentsStat.add(new TashrihiQuestionStat(
-                        student.getObjectId("_id"), "",
-                        student.getList("answers", Document.class)
-                ));
+                Map<Object, Double> marks = new HashMap<>();
+                for (Document answer : student.getList("answers", Document.class))
+                    marks.putIfAbsent(answer.get("question_id"), answer.getDouble("mark") == null ? 0.0 : answer.getDouble("mark"));
+                studentsStat.add(new TashrihiQuestionStat(student.getObjectId("_id"), "", marks));
             }
         }
 
@@ -1486,9 +1504,10 @@ public class TashrihiQuizController extends QuizAbstract {
 
             for (TashrihiQuestionStat aStudentsStat : studentsStat) {
 
-                Document student = irysc.gachesefid.Utility.Utility.searchInDocumentsKeyVal(
+                Document student = exam == null ? irysc.gachesefid.Utility.Utility.searchInDocumentsKeyVal(
                         students, "_id", aStudentsStat.id
-                );
+                ) : null;
+                ExamStudentResultData result = new ExamStudentResultData();
 
                 ArrayList<Document> lessonsStats = new ArrayList<>();
 
@@ -1502,7 +1521,8 @@ public class TashrihiQuizController extends QuizAbstract {
 
                 }
 
-                student.put("lessons", lessonsStats);
+                if (student != null) student.put("lessons", lessonsStats);
+                result.setLessons(lessonsStats.stream().map(row -> StorageModel.fromMap(row, ExamStatistics.class)).collect(Collectors.toList()));
 
                 ArrayList<Document> subjectStats = new ArrayList<>();
 
@@ -1516,7 +1536,9 @@ public class TashrihiQuizController extends QuizAbstract {
 
                 }
 
-                student.put("subjects", subjectStats);
+                if (student != null) student.put("subjects", subjectStats);
+                result.setSubjects(subjectStats.stream().map(row -> StorageModel.fromMap(row, ExamStatistics.class)).collect(Collectors.toList()));
+                computedResults.put(aStudentsStat.id, result);
             }
 
         }
@@ -1880,13 +1902,10 @@ public class TashrihiQuizController extends QuizAbstract {
                 for (Double d : aStudentsStat.marks)
                     stdMark += d;
 
-                rankingList.add(
-                        new Document("_id", aStudentsStat.id)
-                                .append("stat", encodeFormatGeneralTashrihi(stdMark,
-                                        (int) currTaraz, rank, cityRanking.get(cityId),
-                                        stateRanking.get(stateId)
-                                ))
-                );
+                ExamRanking ranking = new ExamRanking();
+                ranking.setUserId(aStudentsStat.id);
+                ranking.setStat(new Binary(encodeFormatGeneralTashrihi(stdMark, (int) currTaraz, rank, cityRanking.get(cityId), stateRanking.get(stateId))));
+                rankingList.add(ranking);
 
                 oldTaraz = currTaraz;
                 stateOldT.put(stateId, currTaraz);
@@ -1920,7 +1939,7 @@ public class TashrihiQuizController extends QuizAbstract {
 
         private void save(Common db) {
 
-            quiz.put("ranking_list", rankingList);
+            quiz.put("ranking_list", rankingList.stream().map(rank -> new Document("_id", rank.getUserId()).append("stat", rank.getStat())).collect(Collectors.toList()));
             quiz.put("report_status", "ready");
             quiz.put("general_stat",
                     new Document("lessons", lessonsGeneralStat)

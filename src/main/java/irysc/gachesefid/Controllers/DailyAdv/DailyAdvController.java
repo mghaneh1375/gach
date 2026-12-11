@@ -1,27 +1,26 @@
 package irysc.gachesefid.Controllers.DailyAdv;
 
-import com.mongodb.BasicDBObject;
-import irysc.gachesefid.Controllers.Point.PointController;
-import irysc.gachesefid.Exception.InvalidFieldsException;
-import irysc.gachesefid.Models.Action;
-import irysc.gachesefid.Utility.FileUtils;
-import org.bson.Document;
-import org.bson.types.ObjectId;
-import org.json.JSONArray;
-import org.springframework.web.multipart.MultipartFile;
-
-import java.util.ArrayList;
-import java.util.Random;
-
 import static com.mongodb.client.model.Filters.*;
 import static irysc.gachesefid.Main.GachesefidApplication.*;
 import static irysc.gachesefid.Utility.FileUtils.checkMultimediaFile;
 import static irysc.gachesefid.Utility.StaticValues.*;
 import static irysc.gachesefid.Utility.Utility.*;
 
+import com.mongodb.BasicDBObject;
+import irysc.gachesefid.Controllers.Point.PointController;
+import irysc.gachesefid.Exception.InvalidFieldsException;
+import irysc.gachesefid.Models.Action;
+import irysc.gachesefid.Utility.FileUtils;
+import java.util.ArrayList;
+import java.util.Random;
+import org.bson.Document;
+import org.bson.types.ObjectId;
+import org.json.JSONArray;
+import org.springframework.web.multipart.MultipartFile;
+
 public class DailyAdvController {
 
-    final static String FOLDER = "daily_adv";
+    static final String FOLDER = "daily_adv";
 
     // ####################### ADMIN SECTION #####################
 
@@ -49,7 +48,7 @@ public class DailyAdvController {
                 .append("title", title);
 
         dailyAdvRepository.insertOneWithReturnId(newDoc);
-        return generateSuccessMsg("data", Utility.convertToJSON(newDoc));
+        return generateSuccessMsg(Utility.convertToJSON(newDoc));
     }
 
     public static String delete(ObjectId id) {
@@ -65,7 +64,7 @@ public class DailyAdvController {
                 .forEach(document -> jsonArray.put(
                         Utility.convertToJSON(document)
                 ));
-        return generateSuccessMsg("data", jsonArray);
+        return generateSuccessMsg(jsonArray);
     }
 
     // ####################### PUBLIC SECTION #####################
@@ -86,12 +85,10 @@ public class DailyAdvController {
     public static String canReqForAdv(ObjectId userId) {
         try {
             checkAccessForAdv(userId);
-            return generateSuccessMsg("data",
-                    dailyAdvRepository.count(null) > 0
-            );
+            return generateSuccessMsg(dailyAdvRepository.count(null) > 0);
         }
         catch (Exception x) {
-            return generateSuccessMsg("data", false);
+            return generateSuccessMsg(false);
         }
     }
 
@@ -101,7 +98,7 @@ public class DailyAdvController {
         if(advs.size() == 0)
             throw new InvalidFieldsException("ویدیوای جهت نمایش وجود ندارد");
         Document adv = advs.get(Math.abs(new Random().nextInt()) % advs.size());
-        return generateSuccessMsg("data", STATICS_SERVER + FOLDER + "/" + adv.getString("filename"));
+        return generateSuccessMsg(STATICS_SERVER + FOLDER + "/" + adv.getString("filename"));
     }
 
     public static String giveMyPointForAdv(ObjectId userId) {

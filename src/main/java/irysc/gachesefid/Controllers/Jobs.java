@@ -1,6 +1,7 @@
 package irysc.gachesefid.Controllers;
 
 import com.mongodb.BasicDBObject;
+import irysc.gachesefid.entity.quiz.separated.ExamMetadata;
 import com.mongodb.client.model.Sorts;
 import com.mongodb.client.model.UpdateOneModel;
 import com.mongodb.client.model.WriteModel;
@@ -58,12 +59,20 @@ public class Jobs implements Runnable {
         timer.schedule(new DailyPoint(), ONE_MIN_MSEC * 4, ONE_MIN_MSEC * 30);
         timer.schedule(new SendMails(), ONE_MIN_MSEC, ONE_MIN_MSEC * 5);
         timer.schedule(new SendSMS(), ONE_MIN_MSEC, ONE_MIN_MSEC * 5);
+        timer.schedule(new CleanupExamResults(), ONE_MIN_MSEC, ONE_HOUR_MIL_SEC);
         timer.schedule(new CalcSubjectQuestions(), 1800000, ONE_DAY_MIL_SEC); // delay: 30 min
         timer.schedule(new RejectExpiredRSS(), 0, ONE_DAY_MIL_SEC);
     }
 
     //todo remove redundant transactions
     //todo remove redundant school questions
+    private static class CleanupExamResults extends TimerTask {
+        @Override
+        public void run() {
+            if (examStorage != null) examStorage.cleanupObsoleteVersions();
+        }
+    }
+
     private static class InactiveExpiredAdvice extends TimerTask {
         @Override
         public void run() {
@@ -452,22 +461,14 @@ public class Jobs implements Runnable {
             long tomorrow = curr + 86400000;
             long next8H = curr + 28800000;
 
-            ArrayList<Document> quizzes = iryscQuizRepository.find(
-                    and(
-                            gt("start", curr),
-                            lt("start", tomorrow),
-                            gt("start", next8H),
-                            exists("students.0")
-                    ), new BasicDBObject("students", 1).append("title", 1)
-            );
+            List<ExamMetadata> quizzes = iryscQuizRepository.metadata(
+                    and(gt("start", curr), lt("start", tomorrow), gt("start", next8H)),
+                    new BasicDBObject("title", 1), null, 0, 0);
 
-            for (Document quiz : quizzes) {
+            for (ExamMetadata quiz : quizzes) {
+                ObjectId quizId = (ObjectId) quiz.getId();
 
-                ObjectId quizId = quiz.getObjectId("_id");
-
-                for (Document student : quiz.getList("students", Document.class)) {
-
-                    ObjectId userId = student.getObjectId("_id");
+                for (ObjectId userId : iryscQuizRepository.enrolledUsers(quizId)) {
 
                     Document user = userRepository.findById(userId);
 
@@ -489,7 +490,7 @@ public class Jobs implements Runnable {
                                     .append("mode", "quizReminder")
                                     .append("quiz_id", quizId)
                                     .append("user_id", userId)
-                                    .append("msg", quiz.getString("title"))
+                                    .append("msg", quiz.getTitle())
                     );
 
                 }

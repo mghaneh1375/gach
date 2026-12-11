@@ -1,5 +1,11 @@
 package irysc.gachesefid.Controllers.Content;
 
+import static com.mongodb.client.model.Filters.*;
+import static irysc.gachesefid.Controllers.Finance.PayPing.goToPayment;
+import static irysc.gachesefid.Controllers.Quiz.Utility.saveStudentAnswers;
+import static irysc.gachesefid.Main.GachesefidApplication.*;
+import static irysc.gachesefid.Utility.StaticValues.*;
+import static irysc.gachesefid.Utility.Utility.*;
 
 import com.mongodb.BasicDBObject;
 import com.mongodb.client.model.Sorts;
@@ -17,23 +23,15 @@ import irysc.gachesefid.Kavenegar.utils.PairValue;
 import irysc.gachesefid.Models.Action;
 import irysc.gachesefid.Models.OffCodeSections;
 import irysc.gachesefid.Models.OffCodeTypes;
+import java.util.*;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import org.bson.Document;
 import org.bson.conversions.Bson;
 import org.bson.types.Binary;
 import org.bson.types.ObjectId;
 import org.json.JSONArray;
 import org.json.JSONObject;
-
-import java.util.*;
-import java.util.regex.Pattern;
-import java.util.stream.Collectors;
-
-import static com.mongodb.client.model.Filters.*;
-import static irysc.gachesefid.Controllers.Finance.PayPing.goToPayment;
-import static irysc.gachesefid.Controllers.Quiz.Utility.saveStudentAnswers;
-import static irysc.gachesefid.Main.GachesefidApplication.*;
-import static irysc.gachesefid.Utility.StaticValues.*;
-import static irysc.gachesefid.Utility.Utility.*;
 
 public class StudentContentController {
 
@@ -132,7 +130,7 @@ public class StudentContentController {
     }
 
     public static String distinctTags() {
-        return generateSuccessMsg("data", contentRepository.distinctTags("tags"));
+        return generateSuccessMsg(contentRepository.distinctTags("tags"));
     }
 
     public static String chapters(ObjectId contentId) {
@@ -151,11 +149,11 @@ public class StudentContentController {
             );
         }
 
-        return generateSuccessMsg("data", jsonArray);
+        return generateSuccessMsg(jsonArray);
     }
 
     public static String distinctTeachers() {
-        return generateSuccessMsg("data", findDistinctTeachers());
+        return generateSuccessMsg(findDistinctTeachers());
     }
 
     public static String distinctTeachersForAdmin() {
@@ -172,7 +170,7 @@ public class StudentContentController {
             );
         }
 
-        return generateSuccessMsg("data", jsonArray);
+        return generateSuccessMsg(jsonArray);
     }
 
     public static String teacherPackages(String teacher) {
@@ -205,8 +203,7 @@ public class StudentContentController {
         } else
             teacherBio = doc.getString("teacher_bio");
 
-        return generateSuccessMsg("data",
-                new JSONObject()
+        return generateSuccessMsg(new JSONObject()
                         .put("packages", data)
                         .put("bio", teacherBio)
         );
@@ -235,7 +232,7 @@ public class StudentContentController {
         } else
             bio = doc.getString("teacher_bio");
 
-        return generateSuccessMsg("data", bio);
+        return generateSuccessMsg(bio);
     }
 
     public static String getAll(
@@ -346,7 +343,7 @@ public class StudentContentController {
         for (Document doc : docs)
             data.put(irysc.gachesefid.Controllers.Content.Utility.convertDigest(doc, isAdmin));
 
-        return generateSuccessMsg("data", data);
+        return generateSuccessMsg(data);
     }
 
     private static List<String> findDistinctTeachers() {
@@ -382,7 +379,7 @@ public class StudentContentController {
             data.put(irysc.gachesefid.Controllers.Content.Utility.convertDigest(doc, false));
         }
 
-        return generateSuccessMsg("data", data);
+        return generateSuccessMsg(data);
     }
 
 
@@ -419,12 +416,12 @@ public class StudentContentController {
         oldTotalRate -= oldRate;
         oldTotalRate += rate;
 
-        content.put("rate", Math.round(oldTotalRate / rateCount * 100.0) / 100.0);
+        content.put("rate", Math.round((oldTotalRate / rateCount) * 100.0) / 100.0);
         content.put("rate_count", rateCount);
 
         contentRepository.replaceOneWithoutClearCache(contentId, content);
 
-        return generateSuccessMsg("data", content.get("rate"));
+        return generateSuccessMsg(content.get("rate"));
     }
 
 
@@ -445,7 +442,8 @@ public class StudentContentController {
         }
 
         try {
-            return generateSuccessMsg("data", Utility.convert(
+            return generateSuccessMsg(
+                Utility.convert(
                     content, isAdmin, isAdmin || stdDoc != null, true, stdDoc, true, user
             ));
 
@@ -528,7 +526,7 @@ public class StudentContentController {
 
         data.put("contentId", content.getObjectId("_id").toString());
 
-        return generateSuccessMsg("data", data);
+        return generateSuccessMsg(data);
     }
 
     public static Document registry(ObjectId contentId, ObjectId userId,
@@ -615,8 +613,7 @@ public class StudentContentController {
         double offAmount = 0;
         if (off != null) {
             offAmount +=
-                    off.getString("type").equals(OffCodeTypes.PERCENT.getName()) ?
-                            shouldPayDouble * off.getInteger("amount") / 100.0 :
+                    off.getString("type").equals(OffCodeTypes.PERCENT.getName()) ? (shouldPayDouble * off.getInteger("amount")) / 100.0 :
                             off.getInteger("amount")
             ;
             shouldPayDouble -= offAmount;
@@ -1067,7 +1064,7 @@ public class StudentContentController {
             data.put(jsonObject);
         }
 
-        return generateSuccessMsg("data", data);
+        return generateSuccessMsg(data);
     }
 
     public static String getTeacherContents(ObjectId teacherId) {
@@ -1084,6 +1081,6 @@ public class StudentContentController {
                 data.put(irysc.gachesefid.Controllers.Content.Utility.convertDigest(doc, false))
         );
 
-        return generateSuccessMsg("data", data);
+        return generateSuccessMsg(data);
     }
 }

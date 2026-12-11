@@ -1,5 +1,12 @@
 package irysc.gachesefid.Controllers.Config;
 
+import irysc.gachesefid.entity.quiz.separated.ImmutableExamMetadata;
+import static com.mongodb.client.model.Filters.*;
+import static com.mongodb.client.model.Updates.set;
+import static irysc.gachesefid.Main.GachesefidApplication.*;
+import static irysc.gachesefid.Utility.StaticValues.*;
+import static irysc.gachesefid.Utility.Utility.*;
+
 import com.google.common.base.CaseFormat;
 import com.mongodb.client.model.Sorts;
 import irysc.gachesefid.Controllers.Finance.Off.OffCodeController;
@@ -7,22 +14,15 @@ import irysc.gachesefid.Kavenegar.utils.PairValue;
 import irysc.gachesefid.Models.*;
 import irysc.gachesefid.Utility.Utility;
 import irysc.gachesefid.Validator.EnumValidatorImp;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.stream.Collectors;
 import org.bson.Document;
 import org.bson.conversions.Bson;
 import org.bson.types.ObjectId;
 import org.json.JSONArray;
 import org.json.JSONObject;
-
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
-import java.util.stream.Collectors;
-
-import static com.mongodb.client.model.Filters.*;
-import static com.mongodb.client.model.Updates.set;
-import static irysc.gachesefid.Main.GachesefidApplication.*;
-import static irysc.gachesefid.Utility.StaticValues.*;
-import static irysc.gachesefid.Utility.Utility.*;
 
 public class GiftController {
 
@@ -50,6 +50,9 @@ public class GiftController {
 
         if (useFor.equalsIgnoreCase(OffCodeSections.GACH_EXAM.getName()))
             return "آزمون\u200Cهای آیریسک";
+
+        if (OffCodeSections.OPEN_EXAM.getName().equalsIgnoreCase(useFor))
+            return OffCodeSections.OPEN_EXAM.getFaTranslate();
 
         if (useFor.equalsIgnoreCase(OffCodeSections.SCHOOL_QUIZ.getName()))
             return "آزمون مدرسه ای";
@@ -140,7 +143,7 @@ public class GiftController {
         for (Document doc : docs)
             jsonArray.put(convertDocToJSON(doc));
 
-        return generateSuccessMsg("data", jsonArray);
+        return generateSuccessMsg(jsonArray);
 
     }
 
@@ -219,7 +222,7 @@ public class GiftController {
 
         if (id == null) {
             giftRepository.insertOne(newDoc);
-            return generateSuccessMsg("data", convertDocToJSON(newDoc));
+            return generateSuccessMsg(convertDocToJSON(newDoc));
         }
 
         giftRepository.replaceOne(id, newDoc);
@@ -260,7 +263,7 @@ public class GiftController {
                             key.equalsIgnoreCase("app_gift_days")
             ) {
                 List<Document> days = config.getList(key, Document.class);
-                val = days.stream().filter(itr -> (itr.getLong("date") > curr) || (curr - itr.getLong("date") < TWO_DAY_MIL_SEC)).collect(Collectors.toList());
+                val = days.stream().filter(itr -> itr.getLong("date") > curr || curr - itr.getLong("date") < TWO_DAY_MIL_SEC).collect(Collectors.toList());
 
                 JSONArray finalList = new JSONArray();
 
@@ -276,11 +279,11 @@ public class GiftController {
                         if (itr.getString("target").equalsIgnoreCase(
                                 GiftTarget.QUIZ.getName()
                         )) {
-                            Document ref = iryscQuizRepository.findById(id);
+                            ImmutableExamMetadata ref = iryscQuizRepository.immutableMetadata(id);
                             if (ref == null)
                                 continue;
 
-                            title = ref.getString("title");
+                            title = ref.getTitle();
                         } else if (itr.getString("target").equalsIgnoreCase(
                                 GiftTarget.PACKAGE.getName()
                         )) {
@@ -334,7 +337,7 @@ public class GiftController {
         if (!jsonObject.has("appGiftDays"))
             jsonObject.put("appGiftDays", new JSONArray());
 
-        return Utility.generateSuccessMsg("data", jsonObject);
+        return Utility.generateSuccessMsg(jsonObject);
     }
 
     public static String buildSpinner(String mode, ObjectId userId, double coin, ObjectId id) {
@@ -402,7 +405,7 @@ public class GiftController {
         }
 
         data.put("spins", jsonArray);
-        return generateSuccessMsg("data", data);
+        return generateSuccessMsg(data);
     }
 
     private static List<Document> calcSpins(Document config, boolean isForSite,
@@ -550,14 +553,16 @@ public class GiftController {
         }
 
         data.put("spins", jsonArray);
-        return generateSuccessMsg("data", data);
+        return generateSuccessMsg(data);
     }
 
     private static String getGiftString(Document gift) {
 
         if (gift.getString("type").equalsIgnoreCase("offcode")) {
             if (gift.getString("off_code_type").equalsIgnoreCase("percent"))
-                return "کد تخفیف " + gift.getInteger("amount") + "% " + translateUseFor(gift.getString("use_for"));
+                return (
+                "کد تخفیف " + gift.getInteger("amount") + "% " + translateUseFor(gift.getString("use_for"))
+            );
 
             return "تخفیف " + gift.getInteger("amount") + " تومان " + translateUseFor(gift.getString("use_for"));
         }
@@ -629,8 +634,8 @@ public class GiftController {
                 user.put("coin", Math.round((((Number) user.get("coin")).doubleValue() - neededCoin) * 100.0) / 100.0);
 
             user.put("money", Math.round((
-                    ((Number) user.get("money")).doubleValue() +
-                            myGift.getInteger("amount")) * 100.0 / 100.0)
+                    (((Number) user.get("money")).doubleValue() +
+                            myGift.getInteger("amount")) * 100.0) / 100.0)
             );
 
             changeUser = true;
@@ -691,7 +696,7 @@ public class GiftController {
         if (counter < 5 && config.containsKey("coin_for_fifth_time") && coin > config.getDouble("coin_for_fifth_time"))
             data.put("coinForFifthTime", config.get("coin_for_fifth_time"));
 
-        return generateSuccessMsg("data", data);
+        return generateSuccessMsg(data);
     }
 
     private static JSONObject offGift(Document gift) {
@@ -743,7 +748,7 @@ public class GiftController {
             }
         }
 
-        return generateSuccessMsg("data", jsonArray);
+        return generateSuccessMsg(jsonArray);
     }
     private static Integer extractNumbers(String input) {
         String[] words = input.split("\\s+");
@@ -844,7 +849,7 @@ public class GiftController {
                                 continue;
 
                             if (target.equalsIgnoreCase(GiftTarget.QUIZ.getName()) &&
-                                    iryscQuizRepository.findById(new ObjectId(id)) == null
+                                    iryscQuizRepository.immutableMetadata(new ObjectId(id)) == null
                             )
                                 continue;
                         }

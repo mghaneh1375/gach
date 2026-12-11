@@ -1,5 +1,6 @@
 package irysc.gachesefid.Service;
 
+import irysc.gachesefid.entity.quiz.separated.ExamMetadata;
 import com.mongodb.BasicDBObject;
 import irysc.gachesefid.DB.Repository;
 import irysc.gachesefid.DB.VideoRepository;
@@ -33,7 +34,7 @@ public class GeneralCacheService {
                 .append("students", userRepository.count(eq("level", false)))
                 .append("questions", questionRepository.count(null))
                 .append("schools", schoolRepository.count(null))
-                .append("activeIRYSCQuizzes", iryscQuizRepository.count(
+                .append("activeIRYSCQuizzes", iryscQuizRepository.countMetadata(
                         and(
                                 lt("start_registry", curr),
                                 or(
@@ -48,7 +49,7 @@ public class GeneralCacheService {
                                 )
                         )
                 ))
-                .append("openQuizzesCount", openQuizRepository.count(exists("_id")))
+                .append("openQuizzesCount", openQuizRepository.countMetadata(exists("_id")))
                 .append("activeTeachersCount", userRepository.count(
                         and(
                                 exists("teach"),
@@ -127,21 +128,21 @@ public class GeneralCacheService {
 
         for(Document course : courses) {
             String courseTitle = course.getString("title").replace("-", " ");
-            ArrayList<Document> openQuizzessInCourse = openQuizRepository.find(
+            List<ExamMetadata> openQuizzessInCourse = openQuizRepository.metadata(
                     and(
                             eq("tags", courseTitle),
                             eq("visibility", true)
                     ),
                     new BasicDBObject("title", true).append("registered", 1)
-            );
+            , null, 0, 0);
             if(openQuizzessInCourse.size() == 0)
                 continue;
 
             openQuizzesPerCourse.put(courseTitle, openQuizzessInCourse.size());
-            openQuizzessInCourse.sort(Comparator.comparingInt(o -> o.getInteger("registered")));
+            openQuizzessInCourse.sort(Comparator.comparingInt(o -> o.getRegistered() == null ? 0 : o.getRegistered()));
 
             bestOpenQuizzesPerCourse.put(courseTitle,
-                    openQuizzessInCourse.get(openQuizzessInCourse.size() - 1).getString("title")
+                    openQuizzessInCourse.get(openQuizzessInCourse.size() - 1).getTitle()
             );
         }
 
@@ -154,7 +155,7 @@ public class GeneralCacheService {
         long curr = System.currentTimeMillis();
         for(Document course : courses) {
             String courseTitle = course.getString("title").replace("-", " ");
-            ArrayList<Document> iryscQuizzessInCourse = iryscQuizRepository.find(
+            List<ExamMetadata> iryscQuizzessInCourse = iryscQuizRepository.metadata(
                     and(
                             eq("tags", courseTitle),
                             gt("start", curr),
@@ -165,7 +166,7 @@ public class GeneralCacheService {
                             eq("visibility", true)
                     ),
                     new BasicDBObject("title", true)
-            );
+            , null, 0, 0);
             if(iryscQuizzessInCourse.size() == 0)
                 continue;
 

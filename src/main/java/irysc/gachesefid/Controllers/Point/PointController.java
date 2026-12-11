@@ -1,15 +1,5 @@
 package irysc.gachesefid.Controllers.Point;
 
-import irysc.gachesefid.Controllers.Level.LevelController;
-import irysc.gachesefid.Models.Action;
-import org.bson.Document;
-import org.bson.types.ObjectId;
-import org.json.JSONArray;
-import org.json.JSONObject;
-
-import java.util.Arrays;
-import java.util.List;
-
 import static com.mongodb.client.model.Filters.and;
 import static com.mongodb.client.model.Filters.eq;
 import static irysc.gachesefid.Main.GachesefidApplication.pointRepository;
@@ -17,6 +7,15 @@ import static irysc.gachesefid.Main.GachesefidApplication.userPointRepository;
 import static irysc.gachesefid.Utility.StaticValues.*;
 import static irysc.gachesefid.Utility.Utility.generateErr;
 import static irysc.gachesefid.Utility.Utility.generateSuccessMsg;
+
+import irysc.gachesefid.Controllers.Level.LevelController;
+import irysc.gachesefid.Models.Action;
+import java.util.Arrays;
+import java.util.List;
+import org.bson.Document;
+import org.bson.types.ObjectId;
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 public class PointController {
 
@@ -32,7 +31,7 @@ public class PointController {
             Document newDoc = new Document("action", jsonObject.getString("action"))
                     .append("point", jsonObject.getInt("point"));
             pointRepository.insertOne(newDoc);
-            return generateSuccessMsg("data", Utility.convertToJSON(newDoc));
+            return generateSuccessMsg(Utility.convertToJSON(newDoc));
         } catch (Exception ex) {
             return generateErr(ex.getMessage());
         }
@@ -42,7 +41,7 @@ public class PointController {
         List<Document> points = pointRepository.find(null, null);
         JSONArray jsonArray = new JSONArray();
         points.forEach(point -> jsonArray.put(Utility.convertToJSON(point)));
-        return generateSuccessMsg("data", jsonArray);
+        return generateSuccessMsg(jsonArray);
     }
 
     public static String update(ObjectId pointId, JSONObject jsonObject) {
@@ -56,7 +55,7 @@ public class PointController {
             point.put("point", jsonObject.getInt("point"));
             point.put("action", jsonObject.getString("action"));
             pointRepository.replaceOneWithoutClearCache(pointId, point);
-            return generateSuccessMsg("data", Utility.convertToJSON(point));
+            return generateSuccessMsg(Utility.convertToJSON(point));
         } catch (Exception ex) {
             return generateErr(ex.getMessage());
         }
@@ -73,13 +72,12 @@ public class PointController {
                 .put("action", action.getName())
                 .put("actionFa", action.getFaTranslate())
         ));
-        return generateSuccessMsg("data", jsonArray);
+        return generateSuccessMsg(jsonArray);
     }
 
     // ####################### PUBLIC SECTION #####################
 
-    synchronized
-    public static void addPointForAction(
+    public static synchronized void addPointForAction(
             ObjectId userId, Action action,
             Object ref, Object additional
     ) {

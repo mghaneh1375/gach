@@ -1,5 +1,20 @@
 package irysc.gachesefid.Controllers.Quiz;
 
+import irysc.gachesefid.entity.quiz.separated.ExamReportStatus;
+import irysc.gachesefid.entity.quiz.separated.ImmutableExamMetadata;
+import irysc.gachesefid.DB.SeparatedQuizRepository;
+import irysc.gachesefid.entity.quiz.separated.ExamStatistics;
+import irysc.gachesefid.entity.quiz.separated.ExamRanking;
+import irysc.gachesefid.entity.quiz.separated.ExamGeneralStatistics;
+import irysc.gachesefid.entity.quiz.separated.ExamReportData;
+import irysc.gachesefid.entity.quiz.separated.ExamStudentResultData;
+import irysc.gachesefid.entity.quiz.separated.ExamStudent;
+import irysc.gachesefid.entity.quiz.separated.ExamRecord;
+import irysc.gachesefid.Service.Quiz.QuizEnrollmentService;
+import irysc.gachesefid.Dto.Quiz.ExamResponses;
+import irysc.gachesefid.entity.quiz.separated.ExamQuestions;
+import irysc.gachesefid.entity.quiz.separated.StorageModel;
+import irysc.gachesefid.entity.quiz.separated.ExamMetadata;
 import com.mongodb.BasicDBObject;
 import com.mongodb.client.model.UpdateOneModel;
 import com.mongodb.client.model.UpdateOptions;
@@ -107,16 +122,19 @@ public class RegularQuizController extends QuizAbstract {
                 jsonObject.put("mode", "regular");
             }
 
+            if (!mode.equalsIgnoreCase(AllKindQuiz.SCHOOL.getName())) {
+                ExamMetadata metadata = QuizController.createMetadata(userId, jsonObject);
+                if (withPDF) metadata.setPdfQuiz(true);
+                iryscQuizRepository.create(metadata);
+                return generateSuccessMsg("quiz", ExamResponses.quiz(metadata, AllKindQuiz.IRYSC, null, false, true, false, false));
+            }
+
             Document newDoc = QuizController.store(userId, jsonObject, mode);
 
             if (withPDF)
                 newDoc.put("pdf_quiz", true);
 
-            if (mode.equalsIgnoreCase(AllKindQuiz.SCHOOL.getName()))
-                schoolQuizRepository.insertOne(newDoc);
-            else
-                iryscQuizRepository.insertOne(newDoc);
-
+            schoolQuizRepository.insertOne(newDoc);
             return irysc.gachesefid.Utility.Utility.generateSuccessMsg(
                     "quiz", new RegularQuizController()
                             .convertDocToJSON(newDoc, false, true,
@@ -133,14 +151,14 @@ public class RegularQuizController extends QuizAbstract {
     }
 
     public static String copy(ObjectId userId, ObjectId quizId, JSONObject data) {
-        Document quiz = iryscQuizRepository.findById(quizId);
+        ImmutableExamMetadata quiz = iryscQuizRepository.immutableMetadata(quizId);
         if (quiz == null)
             return JSON_NOT_VALID_ID;
 
-        long start = data.has("start") ? data.getLong("start") : quiz.getLong("start");
-        long end = data.has("end") ? data.getLong("end") : quiz.getLong("end");
-        long startRegistry = data.has("startRegistry") ? data.getLong("startRegistry") : quiz.getLong("start_registry");
-        Long endRegistry = data.has("endRegistry") ? data.getLong("endRegistry") : (Long) quiz.getOrDefault("end_registry", null);
+        long start = data.has("start") ? data.getLong("start") : quiz.getStart();
+        long end = data.has("end") ? data.getLong("end") : quiz.getEnd();
+        long startRegistry = data.has("startRegistry") ? data.getLong("startRegistry") : quiz.getStartRegistry();
+        Long endRegistry = data.has("endRegistry") ? data.getLong("endRegistry") : quiz.getEndRegistry();
 
         if (start < System.currentTimeMillis())
             return generateErr("زمان شروع آزمون باید از امروز بزرگتر باشد");
@@ -154,53 +172,29 @@ public class RegularQuizController extends QuizAbstract {
         if (endRegistry != null && endRegistry < startRegistry)
             return generateErr("زمان شروع ثبت نام باید قبل از اتمام آن باشد");
 
-        Document newQuiz = new Document("created_at", System.currentTimeMillis())
-                .append("students", new ArrayList<>())
-                .append("registered", 0)
-                .append("removed_questions", new ArrayList<>())
-                .append("attaches", new ArrayList<>())
-                .append("created_by", userId)
-                .append("questions", new Document())
-                .append("visibility", true)
-                .append("title", data.getString("title"));
-
-        List<String> forbiddenKeys = Arrays.asList(forbiddenTransferFields);
-        for (String key : quiz.keySet()) {
-            if (forbiddenKeys.contains(key))
-                continue;
-            newQuiz.append(key, quiz.get(key));
-        }
+        ExamMetadata newQuiz = quiz.mutableCopy();
+        for (String key : forbiddenTransferFields) newQuiz.unset(key);
+        newQuiz.unset("report_version");
+        newQuiz.setCreatedAt(System.currentTimeMillis());
+        newQuiz.setRegistered(0);
+        newQuiz.setRemovedQuestions(new ArrayList<>());
+        newQuiz.setAttaches(new ArrayList<>());
+        newQuiz.setCreatedBy(userId);
+        newQuiz.setQuestions(new ExamQuestions());
+        newQuiz.setVisibility(true);
+        newQuiz.setTitle(data.getString("title"));
         if (data.has("description"))
-            newQuiz.put("description", data.getString("description"));
+            newQuiz.setDescription(data.getString("description"));
 
-        newQuiz.put("start", start);
-        newQuiz.put("end", end);
-        newQuiz.put("start_registry", startRegistry);
-        newQuiz.put("end_registry", endRegistry);
-        iryscQuizRepository.insertOne(newQuiz);
-        QuizAbstract quizAbstract;
-        if (quiz.getOrDefault("mode", "regular").toString().equalsIgnoreCase(KindQuiz.TASHRIHI.getName()))
-            quizAbstract = new TashrihiQuizController();
-        else
-            quizAbstract = new RegularQuizController();
-
-        return generateSuccessMsg("quiz", quizAbstract.convertDocToJSON(newQuiz, true, true, false, false));
+        newQuiz.setStart(start);
+        newQuiz.setEnd(end);
+        newQuiz.setStartRegistry(startRegistry);
+        newQuiz.setEndRegistry(endRegistry);
+        iryscQuizRepository.create(newQuiz);
+        return generateSuccessMsg("quiz", ExamResponses.quiz(newQuiz, AllKindQuiz.IRYSC, null, true, true, false, false));
     }
 
-    public static String delete(ObjectId quizId, ObjectId userId) {
 
-        Document quiz = iryscQuizRepository.findOneAndDelete(and(
-                eq("_id", quizId),
-                eq("mode", KindQuiz.REGULAR.getName())
-        ));
-
-        if (quiz == null)
-            return JSON_NOT_VALID;
-
-        iryscQuizRepository.cleanRemove(quiz);
-
-        return JSON_OK;
-    }
 
     JSONObject convertHWDocToJSON(Document quiz, boolean isDigest, ObjectId userId) {
 
@@ -547,54 +541,7 @@ public class RegularQuizController extends QuizAbstract {
             String mail, List<ObjectId> quizIds,
             int paid, ObjectId transactionId, String stdName
     ) {
-        ArrayList<Document> added = new ArrayList<>();
-        List<Document> registrableQuizzes = new ArrayList<>();
-        int totalPrice = 0;
-        for (ObjectId quizId : quizIds) {
-            try {
-                Document quiz = iryscQuizRepository.findById(quizId);
-                if (quiz == null || quiz.getOrDefault("mode", "regular").toString().equalsIgnoreCase("tashrihi"))
-                    continue;
-
-                List<Document> students = quiz.getList("students", Document.class);
-                if (irysc.gachesefid.Utility.Utility.searchInDocumentsKeyValIdx(
-                        students, "_id", studentId
-                ) != -1)
-                    continue;
-
-                registrableQuizzes.add(quiz);
-                totalPrice += quiz.getInteger("price");
-            } catch (Exception ignore) {
-            }
-        }
-
-        double offPercent = totalPrice == 0 ? 1.0 : Math.max(((totalPrice - paid) * 1.0) / totalPrice, 0);
-        long curr = System.currentTimeMillis();
-        registrableQuizzes.forEach(quiz -> {
-            Document stdDoc = new Document("_id", studentId)
-                    .append("paid", (int) ((1.0 - offPercent) * quiz.getInteger("price")))
-                    .append("register_at", curr)
-                    .append("finish_at", null)
-                    .append("start_at", null)
-                    .append("answers", new byte[0]);
-
-            if ((boolean) quiz.getOrDefault("permute", false))
-                stdDoc.put("question_indices", new ArrayList<>());
-
-            quiz.getList("students", Document.class).add(stdDoc);
-            added.add(stdDoc);
-            quiz.put("registered", (int) quiz.getOrDefault("registered", 0) + 1);
-
-            iryscQuizRepository.replaceOne(
-                    quiz.getObjectId("_id"), quiz
-            );
-
-            if (transactionId != null && mail != null) {
-                new Thread(() -> sendMail(mail, SERVER + "recp/" + transactionId, "successQuiz", stdName)).start();
-            }
-            //todo : send notif
-        });
-        return added;
+        return QuizEnrollmentService.registry(iryscQuizRepository, KindQuiz.REGULAR, studentId, mail, quizIds, paid, transactionId, stdName);
     }
 
     boolean schoolQuizRegistry(ObjectId studentId, Document quiz) {
@@ -661,49 +608,6 @@ public class RegularQuizController extends QuizAbstract {
         return true;
     }
 
-    public List<Document> registry(List<ObjectId> studentIds, String phone,
-                                   String mail, List<ObjectId> quizIds,
-                                   int paid
-    ) {
-        ArrayList<Document> added = new ArrayList<>();
-        for (ObjectId quizId : quizIds) {
-            try {
-                Document quiz = iryscQuizRepository.findById(quizId);
-                List<Document> students = quiz.getList("students", Document.class);
-
-                for (ObjectId studentId : studentIds) {
-                    if (irysc.gachesefid.Utility.Utility.searchInDocumentsKeyValIdx(
-                            students, "_id", studentId
-                    ) != -1)
-                        continue;
-
-                    Document stdDoc = new Document("_id", studentId)
-                            .append("paid", paid / quizIds.size())
-                            .append("register_at", System.currentTimeMillis())
-                            .append("finish_at", null)
-                            .append("start_at", null)
-                            .append("answers", new byte[0]);
-
-                    if ((boolean) quiz.getOrDefault("permute", false))
-                        stdDoc.put("question_indices", new ArrayList<>());
-
-                    students.add(stdDoc);
-                    added.add(stdDoc);
-                    quiz.put("registered", (int) quiz.getOrDefault("registered", 0) + 1);
-                }
-
-                iryscQuizRepository.replaceOne(
-                        quizId, quiz
-                );
-
-                //todo : send notif
-            } catch (Exception ignore) {
-            }
-        }
-
-        return added;
-    }
-
     @Override
     void quit(Document student, Document quiz) {
 
@@ -720,13 +624,6 @@ public class RegularQuizController extends QuizAbstract {
         // todo: send notif
     }
 
-    void createTaraz(Document quiz) {
-        if (quiz.getBoolean("pdf_quiz", false))
-            new Taraz().PDFQuizTaraz(quiz, iryscQuizRepository);
-        else
-            new Taraz(quiz, iryscQuizRepository);
-    }
-
     static class Taraz {
 
         public ArrayList<byte[]> questionStats;
@@ -736,6 +633,8 @@ public class RegularQuizController extends QuizAbstract {
         HashMap<ObjectId, List<TarazRanking>> subjectsTarazRanking = new HashMap<>();
         HashMap<ObjectId, ObjectId> statesDic = new HashMap<>();
         private Document quiz;
+        private ExamRecord exam;
+        private final Map<Object, ExamStudentResultData> computedResults = new HashMap<>();
         private ArrayList<QuestionStat> lessonsStat;
         private ArrayList<QuestionStat> subjectsStat;
         private List<Document> questionsList;
@@ -752,7 +651,7 @@ public class RegularQuizController extends QuizAbstract {
         private HashMap<Object, Integer> stateSkip;
         private HashMap<ObjectId, Double> cityOldT;
         private HashMap<Object, Double> stateOldT;
-        private ArrayList<Document> rankingList;
+        private ArrayList<ExamRanking> rankingList;
         private List<Document> subjectsGeneralStat;
         private List<Document> lessonsGeneralStat;
         private boolean useFromDatabase;
@@ -820,11 +719,65 @@ public class RegularQuizController extends QuizAbstract {
             calcLessonsStats();
 
             save(db);
-            if (db instanceof IRYSCQuizRepository)
-                storeInRankingTable();
+            
         }
 
         Taraz() {
+        }
+
+        Taraz(ExamRecord before, SeparatedQuizRepository repository) {
+            this.exam = before;
+            ExamQuestions questions = before.getMetadata().getQuestions();
+            questionIds = questions.getIds() == null ? new ArrayList<>() : questions.getIds().stream().map(id -> (ObjectId) id).collect(Collectors.toList());
+            marks = questions.getMarks() == null ? new ArrayList<>() : questions.getMarks().stream().map(Number::doubleValue).collect(Collectors.toList());
+            this.useFromDatabase = true;
+            this.hasMinusMark = before.getMetadata().getMinusMark() == null || before.getMetadata().getMinusMark();
+            boolean pdf = Boolean.TRUE.equals(before.getMetadata().getPdfQuiz());
+            if (pdf) {
+                marks = new ArrayList<>();
+                for (int i = 0; i < before.getMetadata().getQuestionCount(); i++) marks.add(3.0);
+            }
+            lessonsStat = new ArrayList<>();
+            subjectsStat = new ArrayList<>();
+            questionsList = new ArrayList<>();
+            studentsStat = new ArrayList<>();
+            questionStats = new ArrayList<>();
+            rankingList = new ArrayList<>();
+            states = new HashMap<>();
+            usersCities = new HashMap<>();
+            cityRanking = new HashMap<>();
+            stateRanking = new HashMap<>();
+            citySkip = new HashMap<>();
+            stateSkip = new HashMap<>();
+            cityOldT = new HashMap<>();
+            stateOldT = new HashMap<>();
+            subjectsGeneralStat = new ArrayList<>();
+            lessonsGeneralStat = new ArrayList<>();
+            if (pdf) fetchSubjects(); else fetchQuestions();
+            initStudentStats();
+            doCorrectStudents();
+            calcSubjectMarkSum();
+            calcLessonMarkSum();
+            calcSubjectsStandardDeviationAndTaraz();
+            calcLessonsStandardDeviationAndTaraz();
+            for (QuestionStat student : studentsStat) student.calculateTotalTaraz();
+            studentsStat.sort(QuestionStat::compareTo);
+            fetchUsersData();
+            saveStudentsStats();
+            prepareForCityRanking();
+            calcCityRanking();
+            calcSubjectsStats();
+            calcLessonsStats();
+            ExamReportData report = new ExamReportData();
+            report.setRankingList(rankingList);
+            report.setReportStatus(ExamReportStatus.READY);
+            ExamGeneralStatistics general = new ExamGeneralStatistics();
+            general.setLessons(lessonsGeneralStat.stream().map(row -> StorageModel.fromMap(row, ExamStatistics.class)).collect(Collectors.toList()));
+            general.setSubjects(subjectsGeneralStat.stream().map(row -> StorageModel.fromMap(row, ExamStatistics.class)).collect(Collectors.toList()));
+            report.setGeneralStat(general);
+            report.setQuestionStat(questionStats);
+            repository.publishGrading(before, report, computedResults);
+            if (repository.type() == AllKindQuiz.IRYSC) storeInRankingTable();
         }
 
         Taraz(Document quiz, Common db) {
@@ -900,8 +853,7 @@ public class RegularQuizController extends QuizAbstract {
             calcLessonsStats();
 
             save(db);
-            if (db instanceof IRYSCQuizRepository)
-                storeInRankingTable();
+            
         }
 
         Taraz(
@@ -935,8 +887,8 @@ public class RegularQuizController extends QuizAbstract {
         private void fetchSubjects() {
 
             int k = -1;
-            List<ObjectId> subjects = this.questionDoc.getList("subjects", ObjectId.class);
-            List<Integer> answers = this.questionDoc.getList("answers", Integer.class);
+            List<ObjectId> subjects = exam == null ? this.questionDoc.getList("subjects", ObjectId.class) : exam.getMetadata().getQuestions().getSubjects().stream().map(id -> (ObjectId) id).collect(Collectors.toList());
+            List<Integer> answers = exam == null ? this.questionDoc.getList("answers", Integer.class) : (List<Integer>) exam.getMetadata().getQuestions().getAnswers();
 
             for (ObjectId subjectId : subjects) {
 
@@ -1114,6 +1066,15 @@ public class RegularQuizController extends QuizAbstract {
         }
 
         private void initStudentStats() {
+            if (exam != null) {
+                for (ExamStudent student : exam.getStudents()) {
+                    studentsStat.add(new QuestionStat((ObjectId) student.getId(), "",
+                            student.getAttempt().getAnswers() == null || student.getAttempt().getAnswers().getEncodedAnswers() == null ? new ArrayList<>() :
+                                    Utility.getAnswers(student.getAttempt().getAnswers().getEncodedAnswers().getData()), this.hasMinusMark));
+                }
+                return;
+            }
+
             for (Document student : students) {
                 studentsStat.add(new QuestionStat(
                         student.getObjectId("_id"), "",
@@ -1212,72 +1173,57 @@ public class RegularQuizController extends QuizAbstract {
         }
 
         private void saveStudentsStats() {
-
             for (QuestionStat aStudentsStat : studentsStat) {
-
-                Document student = irysc.gachesefid.Utility.Utility.searchInDocumentsKeyVal(
+                Document student = exam == null ? irysc.gachesefid.Utility.Utility.searchInDocumentsKeyVal(
                         students, "_id", aStudentsStat.id
-                );
+                ) : null;
+                ExamStudentResultData result = new ExamStudentResultData();
 
                 ArrayList<Document> lessonsStats = new ArrayList<>();
-
                 for (QuestionStat itr : lessonsStat) {
-
                     lessonsStats.add(new Document
                             ("stat", aStudentsStat.encode(itr.id, false))
                             .append("name", itr.name)
                             .append("_id", itr.id)
                     );
-
                 }
 
-                student.put("lessons", lessonsStats);
+                if (student != null) student.put("lessons", lessonsStats);
+                result.setLessons(lessonsStats.stream().map(row -> StorageModel.fromMap(row, ExamStatistics.class)).collect(Collectors.toList()));
 
                 ArrayList<Document> subjectStats = new ArrayList<>();
-
                 for (QuestionStat itr : subjectsStat) {
-
                     subjectStats.add(new Document
                             ("stat", aStudentsStat.encode(itr.id, true))
                             .append("name", itr.name)
                             .append("_id", itr.id)
                     );
-
                 }
 
-                student.put("subjects", subjectStats);
+                if (student != null) student.put("subjects", subjectStats);
+                result.setSubjects(subjectStats.stream().map(row -> StorageModel.fromMap(row, ExamStatistics.class)).collect(Collectors.toList()));
+                computedResults.put(aStudentsStat.id, result);
             }
-
         }
 
-
         private void saveStudentStats() {
-
-
             lessonsStatOutput = new ArrayList<>();
-
             for (QuestionStat itr : lessonsStat) {
-
                 lessonsStatOutput.add(new Document
                         ("stat", studentsStat.get(0).encodeCustomQuiz(itr.id, false))
                         .append("name", itr.name)
                         .append("_id", itr.id)
                 );
-
             }
 
             subjectsStatOutput = new ArrayList<>();
-
             for (QuestionStat itr : subjectsStat) {
-
                 subjectsStatOutput.add(new Document
                         ("stat", studentsStat.get(0).encodeCustomQuiz(itr.id, true))
                         .append("name", itr.name)
                         .append("_id", itr.id)
                 );
-
             }
-
         }
 
 
@@ -1642,13 +1588,10 @@ public class RegularQuizController extends QuizAbstract {
                 } else
                     citySkip.put(cityId, citySkip.get(cityId) + 1);
 
-                rankingList.add(
-                        new Document("_id", aStudentsStat.id)
-                                .append("stat", encodeFormatGeneral(
-                                        (int) currTaraz, rank, cityRanking.get(cityId),
-                                        stateRanking.get(stateId)
-                                ))
-                );
+                ExamRanking ranking = new ExamRanking();
+                ranking.setUserId(aStudentsStat.id);
+                ranking.setStat(new Binary(encodeFormatGeneral((int) currTaraz, rank, cityRanking.get(cityId), stateRanking.get(stateId))));
+                rankingList.add(ranking);
 
                 oldTaraz = currTaraz;
                 stateOldT.put(stateId, currTaraz);
@@ -1681,23 +1624,16 @@ public class RegularQuizController extends QuizAbstract {
         }
 
         private void save(Common db) {
-
-            quiz.put("ranking_list", rankingList);
+            quiz.put("ranking_list", rankingList.stream().map(rank -> new Document("_id", rank.getUserId()).append("stat", rank.getStat())).collect(Collectors.toList()));
             quiz.put("report_status", "ready");
             quiz.put("general_stat",
                     new Document("lessons", lessonsGeneralStat)
                             .append("subjects", subjectsGeneralStat)
             );
-
             quiz.put("question_stat", questionStats);
-
-            if (db instanceof OpenQuizRepository)
-                quiz.put("last_build_at", System.currentTimeMillis());
-
             db.replaceOne(
                     quiz.getObjectId("_id"), quiz
             );
-
         }
 
         private void storeInRankingTable() {
@@ -1711,7 +1647,7 @@ public class RegularQuizController extends QuizAbstract {
 
                 ArrayList<Document> tarazRankingList = tarazRepository.findPreserveOrderWitNull("user_id", userIds);
                 int idx = 0;
-                ObjectId quizId = this.quiz.getObjectId("_id");
+                ObjectId quizId = exam == null ? this.quiz.getObjectId("_id") : (ObjectId) exam.getMetadata().getId();
 
                 List<BasicDBObject> updates = new ArrayList<>();
                 boolean needUpdateIRYSCRank = false;
@@ -1752,7 +1688,7 @@ public class RegularQuizController extends QuizAbstract {
                     if (q == null) {
                         quizzes.add(new Document("_id", quizId)
                                 .append("taraz", (int) studentsStat.get(idx).taraz)
-                                .append("start", this.quiz.getLong("start"))
+                                .append("start", exam == null ? this.quiz.getLong("start") : exam.getMetadata().getStart())
                         );
                     } else
                         q.put("taraz", (int) studentsStat.get(idx).taraz);

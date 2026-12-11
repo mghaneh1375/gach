@@ -20,6 +20,7 @@ import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.IOException;
 import java.util.*;
+import java.util.function.IntSupplier;
 import java.util.List;
 
 import static irysc.gachesefid.Controllers.Advisor.Utility.getWeekDay;
@@ -269,6 +270,12 @@ public class PDFUtils {
 
     public static File createExam(ArrayList<String> files, String filename,
                                   Document quiz, String schoolName, String pic) {
+        return createExam(files, filename, quiz.getString("title"), quiz.getLong("start"),
+                () -> QuizAbstract.calcLenStatic(quiz), schoolName, pic);
+    }
+
+    public static File createExam(ArrayList<String> files, String filename,
+                                  String title, Long start, IntSupplier duration, String schoolName, String pic) {
 
         PDDocument document = new PDDocument();
         try {
@@ -328,19 +335,19 @@ public class PDFUtils {
             boolean first = true;
 
             myShowText(bidiReorder("بسم الله الرحمن الرحیم"), contentStream, mediaBox, 12, 50, -1, true);
-            myShowText(bidiReorder(" نام آزمون: " + quiz.getString("title")), contentStream, mediaBox, 8, marginTopHeader, marginRightHeader, false);
+            myShowText(bidiReorder(" نام آزمون: " + title), contentStream, mediaBox, 8, marginTopHeader, marginRightHeader, false);
 
             if (schoolName != null) {
                 marginRightHeader += 130;
                 myShowText(bidiReorder(" نام مدرسه: " + schoolName), contentStream, mediaBox, 8, marginTopHeader, marginRightHeader, false);
             }
 
-            if (quiz.containsKey("start")) {
+            if (start != null) {
                 marginRightHeader += 190;
-                myShowText(bidiReorder(" تاریخ برگزاری: " + Utility.getSolarDate(quiz.getLong("start"))), contentStream, mediaBox, 8, marginTopHeader, marginRightHeader, false);
+                myShowText(bidiReorder(" تاریخ برگزاری: " + Utility.getSolarDate(start)), contentStream, mediaBox, 8, marginTopHeader, marginRightHeader, false);
             }
 
-            int len = (int) Math.ceil(QuizAbstract.calcLenStatic(quiz) / 60);
+            int len = (int) Math.ceil(duration.getAsInt() / 60);
             marginRightHeader += 90;
             myShowText(bidiReorder(" مدت آزمون: " + len + " دقیقه"), contentStream, mediaBox, 8, marginTopHeader, marginRightHeader, false);
 

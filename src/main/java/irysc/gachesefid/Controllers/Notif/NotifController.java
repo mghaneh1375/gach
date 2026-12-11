@@ -1,5 +1,13 @@
 package irysc.gachesefid.Controllers.Notif;
 
+import java.util.HashSet;
+import java.util.Set;
+import static com.mongodb.client.model.Filters.*;
+import static irysc.gachesefid.Controllers.Quiz.Utility.fetchIds;
+import static irysc.gachesefid.Main.GachesefidApplication.*;
+import static irysc.gachesefid.Utility.StaticValues.*;
+import static irysc.gachesefid.Utility.Utility.*;
+
 import com.mongodb.BasicDBObject;
 import com.mongodb.client.model.*;
 import irysc.gachesefid.Kavenegar.utils.PairValue;
@@ -10,6 +18,8 @@ import irysc.gachesefid.Utility.FileUtils;
 import irysc.gachesefid.Utility.Utility;
 import irysc.gachesefid.Validator.EnumValidatorImp;
 import irysc.gachesefid.Validator.PhoneValidator;
+import java.util.ArrayList;
+import java.util.List;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.Row;
 import org.bson.Document;
@@ -20,17 +30,9 @@ import org.json.JSONObject;
 import org.jsoup.Jsoup;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.util.ArrayList;
-import java.util.List;
-
-import static com.mongodb.client.model.Filters.*;
-import static irysc.gachesefid.Main.GachesefidApplication.*;
-import static irysc.gachesefid.Utility.StaticValues.*;
-import static irysc.gachesefid.Utility.Utility.*;
-
 public class NotifController {
 
-    private final static String[] systemNotifs = new String[]{
+    private static final String[] systemNotifs = new String[]{
             "پرداخت و نهایی سازی مشاور توسط دانش آموز",
             "افزایش اعتبار",
             "درخواست مشاوره",
@@ -88,13 +90,13 @@ public class NotifController {
             );
         }
 
-        return generateSuccessMsg("data", jsonArray);
+        return generateSuccessMsg(jsonArray);
     }
 
     public static String myNotifs(Document user) {
 
         if (!user.containsKey("events"))
-            return generateSuccessMsg("data", new JSONArray());
+            return generateSuccessMsg(new JSONArray());
 
         List<Document> notifs = user.getList("events", Document.class);
         JSONArray jsonArray = new JSONArray();
@@ -120,7 +122,7 @@ public class NotifController {
             jsonArray.put(jsonObject);
         }
 
-        return generateSuccessMsg("data", jsonArray);
+        return generateSuccessMsg(jsonArray);
 
     }
 
@@ -155,7 +157,6 @@ public class NotifController {
 
         } catch (Exception ignore) {
         }
-        ;
     }
 
     private static Bson fetchFilters(JSONObject filtersJSON) {
@@ -255,51 +256,17 @@ public class NotifController {
         return and(filters);
     }
 
-    private static ArrayList fetchIds(JSONArray jsonArray) {
-
-        ArrayList<ObjectId> ids = new ArrayList<>();
-
-        for (int i = 0; i < jsonArray.length(); i++) {
-            try {
-                String id = jsonArray.getString(i);
-                if (!ObjectId.isValid(id))
-                    continue;
-
-                ids.add(new ObjectId(id));
-            } catch (Exception ignore) {
-            }
-        }
-
-        return ids;
-    }
-
     private static ArrayList<Document> postFilter(JSONObject filtersJSON, ArrayList<Document> users) {
 
         try {
             if (filtersJSON.has("quizzes")) {
-
-                ArrayList<Document> quizzes = iryscQuizRepository.find(in("_id",
-                                fetchIds(filtersJSON.getJSONArray("quizzes"))
-                        ),
-                        new BasicDBObject("_id", 1).append("students", 1)
-                );
-
-                ArrayList<Document> newFounded = new ArrayList<>();
-                for (Document user : users) {
-
-                    ObjectId userId = user.getObjectId("_id");
-
-                    for (Document quiz : quizzes) {
-                        if (Utility.searchInDocumentsKeyValIdx(
-                                quiz.getList("students", Document.class),
-                                "_id", userId
-                        ) != -1) {
-                            newFounded.add(user);
-                            break;
-                        }
-                    }
-
+                Set<ObjectId> enrolled = new HashSet<>();
+                for (Object quizId : fetchIds(filtersJSON.getJSONArray("quizzes"))) {
+                    enrolled.addAll(iryscQuizRepository.enrolledUsers((ObjectId) quizId));
                 }
+                ArrayList<Document> newFounded = new ArrayList<>();
+                for (Document user : users)
+                    if (enrolled.contains(user.getObjectId("_id"))) newFounded.add(user);
 
                 users = newFounded;
             }
@@ -308,18 +275,14 @@ public class NotifController {
 
         try {
             if (filtersJSON.has("packages")) {
-
-                ArrayList<Document> contents = contentRepository.find(in("_id",
-                                fetchIds(filtersJSON.getJSONArray("packages"))
-                        ),
+                ArrayList<Document> contents = contentRepository.find(
+                        in("_id", fetchIds(filtersJSON.getJSONArray("packages"))),
                         new BasicDBObject("_id", 1).append("users", 1)
                 );
 
                 ArrayList<Document> newFounded = new ArrayList<>();
                 for (Document user : users) {
-
                     ObjectId userId = user.getObjectId("_id");
-
                     for (Document content : contents) {
                         if (Utility.searchInDocumentsKeyValIdx(
                                 content.getList("users", Document.class),
@@ -329,7 +292,6 @@ public class NotifController {
                             break;
                         }
                     }
-
                 }
 
                 users = newFounded;
@@ -338,11 +300,10 @@ public class NotifController {
         }
 
         try {
-
-            if (filtersJSON.has("minRank") || filtersJSON.has("maxRank") && !(
-                    filtersJSON.has("minRank") && filtersJSON.has("maxRank")
+            if (filtersJSON.has("minRank") ||
+                (filtersJSON.has("maxRank") && !(
+                    filtersJSON.has("minRank") && filtersJSON.has("maxRank"))
             )) {
-
                 ArrayList<ObjectId> userIds = new ArrayList<>();
                 for (Document user : users)
                     userIds.add(user.getObjectId("_id"));
@@ -670,7 +631,7 @@ public class NotifController {
         if (notif.containsKey("attach") && !notif.getString("attach").isEmpty())
             jsonObject.put("attach", STATICS_SERVER + "notifs/" + notif.getString("attach"));
 
-        return generateSuccessMsg("data", jsonObject);
+        return generateSuccessMsg(jsonObject);
     }
 
     public static String setSeen(ObjectId id, Document user) {
@@ -709,6 +670,6 @@ public class NotifController {
             jsonArray.put(jsonObject);
         }
 
-        return generateSuccessMsg("data", jsonArray);
+        return generateSuccessMsg(jsonArray);
     }
 }

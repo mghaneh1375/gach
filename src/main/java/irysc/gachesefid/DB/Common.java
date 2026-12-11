@@ -240,6 +240,22 @@ public abstract class Common extends Repository {
     }
 
     synchronized
+
+    public boolean registerStudentIfAbsent(ObjectId quizId, Document student) {
+        boolean added =
+            documentMongoCollection
+                .updateOne(
+                    and(eq("_id", quizId), ne("students._id", student.getObjectId("_id"))),
+                    new Document("$push", new Document("students", student)).append(
+                        "$inc",
+                        new Document("registered", 1)
+                    )
+                )
+                .getModifiedCount() == 1;
+        clearFromCache(quizId);
+        return added;
+    }
+
     public void updateOne(ObjectId objectId, Bson update) {
         documentMongoCollection.updateOne(eq("_id", objectId), update);
     }

@@ -1,21 +1,5 @@
 package irysc.gachesefid.Controllers.Advisor;
 
-
-import com.mongodb.BasicDBObject;
-import com.mongodb.client.AggregateIterable;
-import com.mongodb.client.model.Sorts;
-import irysc.gachesefid.DB.Common;
-import irysc.gachesefid.Models.Access;
-import irysc.gachesefid.Models.YesOrNo;
-import irysc.gachesefid.Utility.Utility;
-import org.bson.Document;
-import org.bson.conversions.Bson;
-import org.bson.types.ObjectId;
-import org.json.JSONArray;
-import org.json.JSONObject;
-
-import java.util.*;
-
 import static com.mongodb.client.model.Aggregates.match;
 import static com.mongodb.client.model.Aggregates.project;
 import static com.mongodb.client.model.Filters.*;
@@ -28,8 +12,22 @@ import static irysc.gachesefid.Utility.SkyRoomUtils.*;
 import static irysc.gachesefid.Utility.StaticValues.*;
 import static irysc.gachesefid.Utility.Utility.*;
 
+import com.mongodb.BasicDBObject;
+import com.mongodb.client.AggregateIterable;
+import com.mongodb.client.model.Sorts;
+import irysc.gachesefid.DB.Common;
+import irysc.gachesefid.Models.Access;
+import irysc.gachesefid.Models.YesOrNo;
+import irysc.gachesefid.Utility.Utility;
+import java.util.*;
+import org.bson.Document;
+import org.bson.conversions.Bson;
+import org.bson.types.ObjectId;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
 public class AdvisorController {
-    private final static Integer PAGE_SIZE = 6;
+    private static final Integer PAGE_SIZE = 6;
 
     public static String getStudentDigest(ObjectId advisorId, ObjectId studentId) {
 
@@ -120,7 +118,7 @@ public class AdvisorController {
         }
 
 
-        return generateSuccessMsg("data", output);
+        return generateSuccessMsg(output);
     }
 
     public static String getStudentsDigest(Document advisor) {
@@ -140,7 +138,7 @@ public class AdvisorController {
             );
         }
 
-        return generateSuccessMsg("data", jsonArray);
+        return generateSuccessMsg(jsonArray);
     }
 
     public static String removeOffers(ObjectId advisorId, JSONArray items) {
@@ -220,7 +218,7 @@ public class AdvisorController {
 
         advisorFinanceOfferRepository.insertOne(newDoc);
 
-        return generateSuccessMsg("data", convertFinanceOfferToJSONObject(newDoc, true));
+        return generateSuccessMsg(convertFinanceOfferToJSONObject(newDoc, true));
     }
 
     public static String updateOffer(ObjectId id, JSONObject data) {
@@ -275,7 +273,7 @@ public class AdvisorController {
 
         advisorFinanceOfferRepository.replaceOne(doc.getObjectId("_id"), doc);
 
-        return generateSuccessMsg("data", convertFinanceOfferToJSONObject(doc, true));
+        return generateSuccessMsg(convertFinanceOfferToJSONObject(doc, true));
     }
 
     public static String getOffers(ObjectId accessorId, ObjectId advisorId) {
@@ -304,7 +302,8 @@ public class AdvisorController {
 
             if (fullAccess) {
                 Document config = getConfig();
-                return generateSuccessMsg("data", new JSONObject()
+                return generateSuccessMsg(
+                    new JSONObject()
                         .put("data", jsonArray)
                         .put("maxVideoCalls", config.getInteger("max_video_call_per_month"))
                         .put("minPrice", config.getInteger("min_advice_price"))
@@ -314,7 +313,8 @@ public class AdvisorController {
 
         if (docs.size() == 0 && fullAccess) {
             Document config = getConfig();
-            return generateSuccessMsg("data", new JSONObject()
+            return generateSuccessMsg(
+                new JSONObject()
                     .put("data", jsonArray)
                     .put("maxVideoCalls", config.getInteger("max_video_call_per_month"))
                     .put("minPrice", config.getInteger("min_advice_price"))
@@ -331,7 +331,7 @@ public class AdvisorController {
             );
         }
 
-        return generateSuccessMsg("data", new JSONObject()
+        return generateSuccessMsg(new JSONObject()
                 .put("data", jsonArray)
         );
     }
@@ -422,7 +422,7 @@ public class AdvisorController {
 
         }
 
-        return generateSuccessMsg("data", jsonArray);
+        return generateSuccessMsg(jsonArray);
     }
 
 
@@ -552,7 +552,7 @@ public class AdvisorController {
             jsonArray.put(jsonObject);
         }
 
-        return generateSuccessMsg("data", jsonArray);
+        return generateSuccessMsg(jsonArray);
     }
 
     public static String returnRequests(String key, List<Document> requests) {
@@ -595,7 +595,7 @@ public class AdvisorController {
             jsonArray.put(jsonObject);
         }
 
-        return generateSuccessMsg("data", jsonArray);
+        return generateSuccessMsg(jsonArray);
     }
 
     public static String myStudentRequests(ObjectId advisorId) {
@@ -636,7 +636,7 @@ public class AdvisorController {
         )) > 0)
             return generateErr("شما در حال حاضر درخواست تعیین وضعیت نشده ای برای این مشاور دارید");
 
-        if (!(boolean) advisor.getOrDefault("accept_std", true))
+        if (!((boolean) advisor.getOrDefault("accept_std", true)))
             return JSON_NOT_ACCESS;
 
         Document plan;
@@ -689,7 +689,7 @@ public class AdvisorController {
                 .put("id", id.toString())
                 .put("answer", "pending");
 
-        return generateSuccessMsg("data", jsonObject);
+        return generateSuccessMsg(jsonObject);
     }
 
     private static boolean cancelAdvisor(Document student, Document advisor,
@@ -782,7 +782,7 @@ public class AdvisorController {
     }
 
     public static String toggleStdAcceptance(Document user) {
-        user.put("accept_std", !(boolean) user.getOrDefault("accept_std", true));
+        user.put("accept_std", !((boolean) user.getOrDefault("accept_std", true)));
         userRepository.replaceOne(user.getObjectId("_id"), user);
         return JSON_OK;
     }
@@ -945,7 +945,8 @@ public class AdvisorController {
             jsonArray.put(jsonObject);
 
         if (isAllFiltersOff)
-            return generateSuccessMsg("data", new JSONObject()
+            return generateSuccessMsg(
+            new JSONObject()
                     .put("data", jsonArray)
                     .put("hasMore", hasMore)
                     .put("totalCount", totalCount)
@@ -957,7 +958,8 @@ public class AdvisorController {
                     )
             );
 
-        return generateSuccessMsg("data", new JSONObject()
+        return generateSuccessMsg(
+            new JSONObject()
                 .put("data", jsonArray)
                 .put("hasMore", hasMore)
                 .put("totalCount", totalCount)
@@ -1062,7 +1064,7 @@ public class AdvisorController {
             jsonArray.put(jsonObject);
         }
 
-        return Utility.generateSuccessMsg("data", jsonArray);
+        return Utility.generateSuccessMsg(jsonArray);
     }
 
 //    public static String updateItem(ObjectId advisorId,
@@ -1275,6 +1277,6 @@ public class AdvisorController {
         jsonObjectList.sort(Collections.reverseOrder(
                 Comparator.comparing(jsonObject -> jsonObject.getLong("createdAt"))
         ));
-        return generateSuccessMsg("data", jsonObjectList);
+        return generateSuccessMsg(jsonObjectList);
     }
 }

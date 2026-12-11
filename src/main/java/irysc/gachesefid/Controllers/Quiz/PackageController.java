@@ -1,20 +1,5 @@
 package irysc.gachesefid.Controllers.Quiz;
 
-import com.mongodb.client.model.Sorts;
-import irysc.gachesefid.Models.KindQuiz;
-import irysc.gachesefid.Models.OffCodeSections;
-import irysc.gachesefid.Utility.Authorization;
-import irysc.gachesefid.Utility.Utility;
-import org.bson.Document;
-import org.bson.conversions.Bson;
-import org.bson.types.ObjectId;
-import org.json.JSONArray;
-import org.json.JSONObject;
-
-import java.util.*;
-import java.util.stream.Collectors;
-import java.util.stream.Stream;
-
 import static com.mongodb.client.model.Filters.*;
 import static com.mongodb.client.model.Filters.gt;
 import static irysc.gachesefid.Main.GachesefidApplication.*;
@@ -22,6 +7,23 @@ import static irysc.gachesefid.Main.GachesefidApplication.iryscQuizRepository;
 import static irysc.gachesefid.Utility.StaticValues.*;
 import static irysc.gachesefid.Utility.StaticValues.JSON_NOT_VALID_ID;
 import static irysc.gachesefid.Utility.Utility.*;
+
+import com.mongodb.client.model.Sorts;
+import irysc.gachesefid.Dto.Quiz.ExamResponses;
+import irysc.gachesefid.Models.AllKindQuiz;
+import irysc.gachesefid.Models.OffCodeSections;
+import irysc.gachesefid.Utility.Authorization;
+import irysc.gachesefid.Utility.Utility;
+import irysc.gachesefid.entity.quiz.separated.ExamMetadata;
+import irysc.gachesefid.entity.quiz.separated.ImmutableExamMetadata;
+import java.util.*;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+import org.bson.Document;
+import org.bson.conversions.Bson;
+import org.bson.types.ObjectId;
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 public class PackageController {
 
@@ -122,9 +124,9 @@ public class PackageController {
                 continue;
 
             ObjectId quizId = new ObjectId(id);
-            Document quiz = iryscQuizRepository.findById(quizId);
+            ImmutableExamMetadata quiz = iryscQuizRepository.immutableMetadata(quizId);
             if (quiz == null) {
-                quiz = openQuizRepository.findById(quizId);
+                quiz = openQuizRepository.immutableMetadata(quizId);
                 if (quiz == null)
                     continue;
                 hasAnyOpenQuiz = true;
@@ -133,11 +135,9 @@ public class PackageController {
             if (hasAnyOpenQuiz)
                 packageDoc.remove("expire_at");
             else {
-                Long endRegistry = quiz.containsKey("end_registry")
-                        ? quiz.getLong("end_registry")
-                        : quiz.containsKey("end")
-                        ? quiz.getLong("end")
-                        : null;
+                Long endRegistry = quiz.getEndRegistry() != null
+                        ? quiz.getEndRegistry()
+                        : quiz.getEnd();
 
                 if (endRegistry != null && endRegistry < curr)
                     continue;
@@ -181,17 +181,16 @@ public class PackageController {
 
         quizzes.removeAll(wantedQuizzes);
         if (packageDoc.containsKey("expire_at") &&
-                openQuizRepository.count(in("_id", quizzes)) > 0
+                openQuizRepository.countMetadata(in("_id", quizzes)) > 0
         )
             packageDoc.remove("expire_at");
 
         if (packageDoc.containsKey("expire_at")) {
-            Optional<Long> maxIryscQuizEndTime = iryscQuizRepository.findByIdsWithNull(quizzes)
+            Optional<Long> maxIryscQuizEndTime = iryscQuizRepository.immutableMetadataByIds(quizzes)
                     .stream()
-                    .filter(q -> !wantedQuizzes.contains(q.getObjectId("_id")))
-                    .map(q -> q.containsKey("end_registry") ?
-                            q.getLong("end_registry") :
-                            q.getLong("end"))
+                    .filter(q -> !wantedQuizzes.contains(q.getId()))
+                    .map(q -> q.getEndRegistry() != null ? q.getEndRegistry() : q.getEnd())
+                    .filter(Objects::nonNull)
                     .reduce(Long::max);
 
             maxIryscQuizEndTime.ifPresent(aLong -> packageDoc.put("expire_at", aLong));
@@ -204,7 +203,7 @@ public class PackageController {
         return getPackageQuizzes(packageId, true);
     }
 
-    public final static Map<String, String> tagsColor = Stream.of(new String[][]{
+    public static final Map<String, String> tagsColor = Stream.of(new String[][]{
             {"شیمی", "#FF5722"},
             {"کامپیوتر", "#607D8B"},
             {"نجوم", "#03A9F4"},
@@ -224,64 +223,37 @@ public class PackageController {
             ObjectId gradeId, ObjectId lessonId, ObjectId packageId,
             ObjectId quizIdFilter, String quizSlug, String packageSlug
     ) {
-        boolean isOnlineStanding = false;
         if (quizIdFilter != null || quizSlug != null) {
-            Document quiz = quizIdFilter != null
-                    ? iryscQuizRepository.findById(quizIdFilter)
-                    : iryscQuizRepository.findOne(eq("title", quizSlug.replaceAll("_", " ")), null);
-
-            if (quiz == null) {
-                quiz = quizIdFilter != null
-                        ? openQuizRepository.findById(quizIdFilter)
-                        : openQuizRepository.findOne(eq("title", quizSlug.replaceAll("_", " ")), null)
-                ;
-                if (quiz == null) {
-                    quiz = quizIdFilter != null
-                            ? onlineStandQuizRepository.findById(quizIdFilter)
-                            : onlineStandQuizRepository.findOne(eq("title", quizSlug.replaceAll("_", " ")), null)
-                    ;
-                    if (quiz == null) {
-                        quiz = quizIdFilter != null
-                                ? escapeQuizRepository.findById(quizIdFilter)
-                                : escapeQuizRepository.findOne(eq("title", quizSlug.replaceAll("_", " ")), null)
-                        ;
-                        if (quiz == null)
-                            return JSON_NOT_VALID_PARAMS;
-                    } else
-                        isOnlineStanding = true;
-                }
+            Bson examFilter = quizIdFilter != null ? eq("_id", quizIdFilter) : eq("title", quizSlug.replaceAll("_", " "));
+            List<ExamMetadata> exams = iryscQuizRepository.metadata(examFilter, new Document("_id", 1), null, 0, 1);
+            if (exams.isEmpty()) {
+                exams = openQuizRepository.metadata(examFilter, new Document("_id", 1), null, 0, 1);
+                if (!exams.isEmpty() && userId != null && openQuizRepository.isEnrolled(exams.get(0).getId(), userId))
+                    return generateSuccessMsg(new JSONObject().put("registered", true));
+            } else if (userId != null && iryscQuizRepository.isEnrolled(exams.get(0).getId(), userId)) {
+                return generateSuccessMsg(new JSONObject().put("registered", true));
             }
 
-            if (isOnlineStanding) {
-                boolean registered = false;
-                for (Document student : quiz.getList("students", Document.class)) {
-                    if (student.getObjectId("_id").equals(userId))
-                        registered = true;
-                    else if (student.getList("team", ObjectId.class).contains(userId))
-                        registered = true;
-
-                    if (registered)
-                        break;
+            if (exams.isEmpty()) {
+                Document quiz = onlineStandQuizRepository.findOne(examFilter, null);
+                if (quiz != null) {
+                    for (Document student : quiz.getList("students", Document.class)) {
+                        if (student.getObjectId("_id").equals(userId) || student.getList("team", ObjectId.class).contains(userId))
+                            return generateSuccessMsg(new OnlineStandingController().convertDocToJSON(quiz, true, false, true, true));
+                    }
+                } else {
+                    quiz = escapeQuizRepository.findOne(examFilter, null);
+                    if (quiz == null)
+                        return JSON_NOT_VALID_PARAMS;
+                    if (searchInDocumentsKeyValIdx(quiz.getList("students", Document.class), "_id", userId) != -1)
+                        return generateSuccessMsg(new JSONObject().put("registered", true));
                 }
-
-                if (registered)
-                    return generateSuccessMsg("data",
-                            new OnlineStandingController().convertDocToJSON(quiz, true, false,
-                                    true, true
-                            )
-                    );
-            } else if (searchInDocumentsKeyValIdx(
-                    quiz.getList("students", Document.class), "_id", userId
-            ) != -1) {
-                return generateSuccessMsg("data", new JSONObject()
-                        .put("registered", true)
-                );
             }
         }
 
         long curr = System.currentTimeMillis();
         boolean isAdmin = accesses != null && Authorization.isAdmin(accesses);
-        boolean isSchool = !isAdmin && accesses != null && Authorization.isSchool(accesses);
+        boolean isSchool = !isAdmin && accesses != null && (Authorization.isSchool(accesses) || Authorization.isAgent(accesses));
 
         ArrayList<Bson> filters = new ArrayList<>();
         filters.add(or(
@@ -321,16 +293,13 @@ public class PackageController {
         List<ObjectId> allQuizzesIds = packages.stream().map(document -> document.getList("quizzes", ObjectId.class)).collect(Collectors.toList())
                 .stream().flatMap(Collection::stream).collect(Collectors.toList());
 
-        List<Document> packagesQuizzes = iryscQuizRepository.findByIdsWithNull(
-                allQuizzesIds
-        );
-        packagesQuizzes.addAll(openQuizRepository.findByIdsWithNull(
-                allQuizzesIds
-        ));
+        Map<Object, ImmutableExamMetadata> iryscExams = iryscQuizRepository.immutableMetadataByIds(allQuizzesIds)
+                .stream().collect(Collectors.toMap(ImmutableExamMetadata::getId, exam -> exam));
+        Map<Object, ImmutableExamMetadata> openExams = openQuizRepository.immutableMetadataByIds(allQuizzesIds)
+                .stream().collect(Collectors.toMap(ImmutableExamMetadata::getId, exam -> exam));
+        Set<ObjectId> iryscEnrollments = userId == null ? Collections.emptySet() : iryscQuizRepository.enrolledExams(userId);
+        Set<ObjectId> openEnrollments = userId == null ? Collections.emptySet() : openQuizRepository.enrolledExams(userId);
 
-        RegularQuizController regularQuizController = new RegularQuizController();
-        TashrihiQuizController tashrihiQuizController = new TashrihiQuizController();
-        OpenQuiz openQuiz = new OpenQuiz();
         OnlineStandingController onlineStandingController = new OnlineStandingController();
         EscapeQuizController escapeQuizController = new EscapeQuizController();
 
@@ -391,34 +360,20 @@ public class PackageController {
             fetched.addAll(packageQuizzes);
 
             for (ObjectId quizId : packageQuizzes) {
-                Optional<Document> optionalDocument =
-                        packagesQuizzes
-                                .stream()
-                                .filter(document -> document.getObjectId("_id").equals(quizId))
-                                .findFirst();
-                if (optionalDocument.isEmpty())
-                    continue;
-                Document quiz = optionalDocument.get();
-
-                if (quiz.containsKey("start_registry") && (
-                        quiz.getLong("start_registry") > curr ||
-                                (quiz.containsKey("end_registry") &&
-                                        quiz.getLong("end_registry") < curr
-                                ) ||
-                                (!quiz.containsKey("end_registry") &&
-                                        quiz.getLong("end") < curr
-                                )
-                ))
+                ImmutableExamMetadata quiz = iryscExams.get(quizId);
+                boolean isOpen = quiz == null;
+                if (isOpen)
+                    quiz = openExams.get(quizId);
+                if (quiz == null || (isOpen ? openEnrollments : iryscEnrollments).contains(quizId))
                     continue;
 
-                if (userId != null && searchInDocumentsKeyValIdx(
-                        quiz.getList("students", Document.class),
-                        "_id", userId
-                ) != -1)
+                Long registrationEnd = quiz.getEndRegistry() != null ? quiz.getEndRegistry() : quiz.getEnd();
+                if (quiz.getStartRegistry() != null && (quiz.getStartRegistry() > curr ||
+                        (registrationEnd != null && registrationEnd < curr)))
                     continue;
 
-                if (quiz.containsKey("start")) {
-                    String month = getMonthSolarDate(quiz.getLong("start"));
+                if (quiz.getStart() != null) {
+                    String month = getMonthSolarDate(quiz.getStart());
                     if (!packageMonth.contains(month))
                         packageMonth.add(month);
 
@@ -426,25 +381,12 @@ public class PackageController {
                         allMonth.add(month);
                 }
 
-                QuizAbstract quizAbstract;
-                if (!quiz.containsKey("start_registry"))
-                    quizAbstract = openQuiz;
-                else if (KindQuiz.REGULAR.getName().equals(quiz.getOrDefault("mode", "regular").toString()))
-                    quizAbstract = regularQuizController;
-                else
-                    quizAbstract = tashrihiQuizController;
+                JSONObject quizDoc = ExamResponses.quiz(quiz, isOpen ? AllKindQuiz.OPEN : AllKindQuiz.IRYSC, null,
+                        true, false, false, true);
 
-                JSONObject quizDoc = quizAbstract.convertDocToJSON(quiz, true, false,
-                        false, true
-                );
-
-                if (
-                        !quiz.containsKey("start_registry") ||
-                                (quiz.containsKey("end_registry") && quiz.getLong("end_registry") > curr) ||
-                                (!quiz.containsKey("end_registry") && quiz.getLong("end") > curr)
-                ) {
+                if (isOpen || quiz.getStartRegistry() == null || (registrationEnd != null && registrationEnd > curr)) {
                     quizDoc.put("registrable", true);
-                    totalPrice += quiz.getInteger("price");
+                    totalPrice += quiz.getPrice();
                     registrable++;
                 } else
                     quizDoc.put("registrable", false);
@@ -529,57 +471,51 @@ public class PackageController {
                         gt("end", curr)
                 ));
 
-                if (userId != null)
-                    filtersForQuizzes.add(nin("students._id", userId));
+                if (!iryscEnrollments.isEmpty())
+                    filtersForQuizzes.add(nin("_id", iryscEnrollments));
 
-                ArrayList<Document> docs = iryscQuizRepository.find(
-                        and(filtersForQuizzes), null, Sorts.ascending("priority")
-                );
+                for (ExamMetadata exam : iryscQuizRepository.metadata(and(filtersForQuizzes), null, Sorts.ascending("priority"), 0, 0))
+                    addExamCard(jsonArray, exam, AllKindQuiz.IRYSC, allMonth, tags);
+                ArrayList<Document> docs = new ArrayList<>();
 
-                if (!isSchool) {
-                    ArrayList<Bson> openQuizFilter = new ArrayList<>();
-                    openQuizFilter.add(eq("visibility", true));
+                ArrayList<Bson> openQuizFilter = new ArrayList<>();
+                openQuizFilter.add(eq("visibility", true));
 
-                    if (quizIdFilter != null)
-                        openQuizFilter.add(eq("_id", quizIdFilter));
-                    else if(quizSlug != null) {
-                        openQuizFilter.add(
-                                eq("title", quizSlug.replaceAll("_", " "))
-                        );
-                    }
-
-                    if (userId != null)
-                        openQuizFilter.add(nin("students._id", userId));
-
-                    ArrayList<Bson> onlineStandingQuizFilter = new ArrayList<>();
-
-                    onlineStandingQuizFilter.add(eq("visibility", true));
-                    onlineStandingQuizFilter.add(lte("start_registry", curr));
-                    onlineStandingQuizFilter.add(gte("end_registry", curr));
-
-                    if (userId != null)
-                        onlineStandingQuizFilter.add(nin("students._id", userId));
-
-                    if (quizIdFilter != null)
-                        onlineStandingQuizFilter.add(eq("_id", quizIdFilter));
-                    else if(quizSlug != null) {
-                        onlineStandingQuizFilter.add(
-                                eq("title", quizSlug.replaceAll("_", " "))
-                        );
-                    }
-
-                    docs.addAll(onlineStandQuizRepository.find(
-                            and(onlineStandingQuizFilter), null, Sorts.ascending("priority")
-                    ));
-
-                    docs.addAll(escapeQuizRepository.find(
-                            and(onlineStandingQuizFilter), null, Sorts.ascending("priority")
-                    ));
-
-                    docs.addAll(openQuizRepository.find(
-                            and(openQuizFilter), null, Sorts.ascending("priority")
-                    ));
+                if (quizIdFilter != null)
+                    openQuizFilter.add(eq("_id", quizIdFilter));
+                else if(quizSlug != null) {
+                    openQuizFilter.add(
+                            eq("title", quizSlug.replaceAll("_", " "))
+                    );
                 }
+
+                if (!openEnrollments.isEmpty())
+                    openQuizFilter.add(nin("_id", openEnrollments));
+
+                ArrayList<Bson> onlineStandingQuizFilter = new ArrayList<>();
+
+                onlineStandingQuizFilter.add(eq("visibility", true));
+                onlineStandingQuizFilter.add(lte("start_registry", curr));
+                onlineStandingQuizFilter.add(gte("end_registry", curr));
+
+                if (userId != null)
+                    onlineStandingQuizFilter.add(nin("students._id", userId));
+
+                if (quizIdFilter != null)
+                    onlineStandingQuizFilter.add(eq("_id", quizIdFilter));
+                else if(quizSlug != null) {
+                    onlineStandingQuizFilter.add(
+                            eq("title", quizSlug.replaceAll("_", " "))
+                    );
+                }
+
+                if (!isSchool) docs.addAll(onlineStandQuizRepository.find(
+                        and(onlineStandingQuizFilter), null, Sorts.ascending("priority")
+                ));
+
+                if (!isSchool) docs.addAll(escapeQuizRepository.find(
+                        and(onlineStandingQuizFilter), null, Sorts.ascending("priority")
+                ));
 
                 for (Document doc : docs) {
                     String month = getMonthSolarDate(doc.getLong("created_at"));
@@ -625,21 +561,8 @@ public class PackageController {
                         object = onlineStandingController.convertDocToJSON(
                                 doc, true, false, false, true
                         ).put("type", "quiz");
-                    else if (doc.containsKey("launch_mode"))
-                        object = regularQuizController.convertDocToJSON(
-                                doc, true, false, false, true
-                        ).put("type", "quiz");
-                    else if (doc.containsKey("mode") && doc.get("mode") != null &&
-                            doc.getString("mode").equalsIgnoreCase(KindQuiz.TASHRIHI.getName()))
-                        object = tashrihiQuizController.convertDocToJSON(
-                                doc, true, false, false, true
-                        ).put("type", "quiz");
-                    else if (!doc.containsKey("duration") && !doc.containsKey("minus_mark"))
-                        object = escapeQuizController.convertDocToJSON(
-                                doc, true, false, false, true
-                        ).put("type", "quiz");
                     else
-                        object = openQuiz.convertDocToJSON(
+                        object = escapeQuizController.convertDocToJSON(
                                 doc, true, false, false, true
                         ).put("type", "quiz");
 
@@ -647,6 +570,9 @@ public class PackageController {
                     object.put("month", month);
                     jsonArray.put(object);
                 }
+
+                for (ExamMetadata exam : openQuizRepository.metadata(and(openQuizFilter), null, Sorts.ascending("priority"), 0, 0))
+                    addExamCard(jsonArray, exam, AllKindQuiz.OPEN, allMonth, tags);
 
                 HashMap<String, ArrayList<String>> tmpHash = new HashMap<>();
                 tmpHash.put("تگ ها", tags);
@@ -656,7 +582,7 @@ public class PackageController {
         }
 
         data.put("items", jsonArray);
-        return generateSuccessMsg("data", data);
+        return generateSuccessMsg(data);
     }
 
     public static String getPackagesForOpenQuizByTag(ObjectId userId, String tag) {
@@ -687,10 +613,9 @@ public class PackageController {
         List<ObjectId> allQuizzesIds = packages.stream().map(document -> document.getList("quizzes", ObjectId.class)).collect(Collectors.toList())
                 .stream().flatMap(Collection::stream).collect(Collectors.toList());
 
-        List<Document> packagesQuizzes = openQuizRepository.findByIdsWithNull(
-                allQuizzesIds
-        );
-        OpenQuiz openQuiz = new OpenQuiz();
+        Map<Object, ImmutableExamMetadata> packagesQuizzes = openQuizRepository.immutableMetadataByIds(allQuizzesIds)
+                .stream().collect(Collectors.toMap(ImmutableExamMetadata::getId, exam -> exam));
+        Set<ObjectId> enrollments = userId == null ? Collections.emptySet() : openQuizRepository.enrolledExams(userId);
 
         for (Document packageDoc : packages) {
             Document tmpGrade = gradeRepository.findById(packageDoc.getObjectId("grade_id"));
@@ -731,27 +656,14 @@ public class PackageController {
             fetched.addAll(packageQuizzes);
 
             for (ObjectId quizId : packageQuizzes) {
-                Optional<Document> optionalDocument =
-                        packagesQuizzes
-                                .stream()
-                                .filter(document -> document.getObjectId("_id").equals(quizId))
-                                .findFirst();
-                if (optionalDocument.isEmpty())
-                    continue;
-                Document quiz = optionalDocument.get();
-
-                if (userId != null && searchInDocumentsKeyValIdx(
-                        quiz.getList("students", Document.class),
-                        "_id", userId
-                ) != -1)
+                ImmutableExamMetadata quiz = packagesQuizzes.get(quizId);
+                if (quiz == null || enrollments.contains(quizId))
                     continue;
 
-                JSONObject quizDoc = openQuiz.convertDocToJSON(quiz, true, false,
-                        false, true
-                );
+                JSONObject quizDoc = ExamResponses.quiz(quiz, AllKindQuiz.OPEN, null, true, false, false, true);
 
                 quizDoc.put("registrable", true);
-                totalPrice += quiz.getInteger("price");
+                totalPrice += quiz.getPrice();
                 registrable++;
                 quizzesDoc.put(quizDoc);
             }
@@ -803,47 +715,16 @@ public class PackageController {
         openQuizFilter.add(eq("visibility", true));
         openQuizFilter.add(eq("tags", tag));
 
-        if (userId != null)
-            openQuizFilter.add(nin("students._id", userId));
+        if (!enrollments.isEmpty())
+            openQuizFilter.add(nin("_id", enrollments));
 
-        List<Document> docs = openQuizRepository.find(
-                and(openQuizFilter), null, Sorts.ascending("priority")
-        );
-
-        for (Document doc : docs) {
-            String month = getMonthSolarDate(doc.getLong("created_at"));
-
-            if (!allMonth.contains(month))
-                allMonth.add(month);
-
-            String backColor = tagsColor.get("default");
-
-            if (doc.containsKey("tags")) {
-                List<String> t = doc.getList("tags", String.class);
-                if (t.size() > 0) {
-
-                    for (String key : tagsColor.keySet()) {
-                        if (t.get(0).contains(key)) {
-                            backColor = tagsColor.get(key);
-                            break;
-                        }
-                    }
-                }
-            }
-
-            JSONObject object = openQuiz.convertDocToJSON(
-                    doc, true, false, false, true
-            ).put("type", "quiz");
-
-            object.put("backColor", backColor);
-            object.put("month", month);
-            jsonArray.put(object);
-
+        for (ExamMetadata exam : openQuizRepository.metadata(and(openQuizFilter), null, Sorts.ascending("priority"), 0, 0)) {
+            addExamCard(jsonArray, exam, AllKindQuiz.OPEN, allMonth, null);
             data.put("month", allMonth);
         }
 
         data.put("items", jsonArray);
-        return generateSuccessMsg("data", data);
+        return generateSuccessMsg(data);
     }
 
     public static String getPackagesForIryscQuizByTag(ObjectId userId, String tag) {
@@ -878,11 +759,10 @@ public class PackageController {
                 .stream().flatMap(Collection::stream)
                 .collect(Collectors.toList());
 
-        List<Document> packagesQuizzes = iryscQuizRepository.findByIdsWithNull(
-                allQuizzesIds
-        );
+        Map<Object, ImmutableExamMetadata> packagesQuizzes = iryscQuizRepository.immutableMetadataByIds(allQuizzesIds)
+                .stream().collect(Collectors.toMap(ImmutableExamMetadata::getId, exam -> exam));
+        Set<ObjectId> enrollments = userId == null ? Collections.emptySet() : iryscQuizRepository.enrolledExams(userId);
 
-        RegularQuizController regularQuizController = new RegularQuizController();
         for (Document packageDoc : packages) {
             Document gradeTmp = gradeRepository.findById(packageDoc.getObjectId("grade_id"));
             if (gradeTmp == null)
@@ -922,34 +802,17 @@ public class PackageController {
             fetched.addAll(packageQuizzes);
 
             for (ObjectId quizId : packageQuizzes) {
-                Optional<Document> optionalDocument =
-                        packagesQuizzes
-                                .stream()
-                                .filter(document -> document.getObjectId("_id").equals(quizId))
-                                .findFirst();
-                if (optionalDocument.isEmpty())
-                    continue;
-                Document quiz = optionalDocument.get();
-
-                if (quiz.containsKey("start_registry") && (
-                        quiz.getLong("start_registry") > curr ||
-                                (quiz.containsKey("end_registry") &&
-                                        quiz.getLong("end_registry") < curr
-                                ) ||
-                                (!quiz.containsKey("end_registry") &&
-                                        quiz.getLong("end") < curr
-                                )
-                ))
+                ImmutableExamMetadata quiz = packagesQuizzes.get(quizId);
+                if (quiz == null || enrollments.contains(quizId))
                     continue;
 
-                if (userId != null && searchInDocumentsKeyValIdx(
-                        quiz.getList("students", Document.class),
-                        "_id", userId
-                ) != -1)
+                Long registrationEnd = quiz.getEndRegistry() != null ? quiz.getEndRegistry() : quiz.getEnd();
+                if (quiz.getStartRegistry() != null && (quiz.getStartRegistry() > curr ||
+                        (registrationEnd != null && registrationEnd < curr)))
                     continue;
 
-                if (quiz.containsKey("start")) {
-                    String month = getMonthSolarDate(quiz.getLong("start"));
+                if (quiz.getStart() != null) {
+                    String month = getMonthSolarDate(quiz.getStart());
                     if (!packageMonth.contains(month))
                         packageMonth.add(month);
 
@@ -957,23 +820,11 @@ public class PackageController {
                         allMonth.add(month);
                 }
 
-                QuizAbstract quizAbstract;
-                if (KindQuiz.REGULAR.getName().equals(quiz.getOrDefault("mode", "regular").toString()))
-                    quizAbstract = regularQuizController;
-                else
-                    quizAbstract = tashrihiQuizController;
+                JSONObject quizDoc = ExamResponses.quiz(quiz, AllKindQuiz.IRYSC, null, true, false, false, true);
 
-                JSONObject quizDoc = quizAbstract.convertDocToJSON(quiz, true, false,
-                        false, true
-                );
-
-                if (
-                        !quiz.containsKey("start_registry") ||
-                                (quiz.containsKey("end_registry") && quiz.getLong("end_registry") > curr) ||
-                                (!quiz.containsKey("end_registry") && quiz.getLong("end") > curr)
-                ) {
+                if (quiz.getStartRegistry() == null || (registrationEnd != null && registrationEnd > curr)) {
                     quizDoc.put("registrable", true);
-                    totalPrice += quiz.getInteger("price");
+                    totalPrice += quiz.getPrice();
                     registrable++;
                 } else
                     quizDoc.put("registrable", false);
@@ -1043,53 +894,45 @@ public class PackageController {
                 gt("end", curr)
         ));
 
-        if (userId != null)
-            filtersForQuizzes.add(nin("students._id", userId));
+        if (!enrollments.isEmpty())
+            filtersForQuizzes.add(nin("_id", enrollments));
 
-        ArrayList<Document> docs = iryscQuizRepository.find(
-                and(filtersForQuizzes), null, Sorts.ascending("priority")
-        );
-
-        for (Document doc : docs) {
-            String month = getMonthSolarDate(doc.getLong("created_at"));
-
+        for (ExamMetadata exam : iryscQuizRepository.metadata(and(filtersForQuizzes), null, Sorts.ascending("priority"), 0, 0)) {
+            String month = getMonthSolarDate(exam.getCreatedAt());
             if (!allMonth.contains(month))
                 allMonth.add(month);
-
-            String backColor = tagsColor.get("default");
-
-            if (doc.containsKey("tags")) {
-                List<String> t = doc.getList("tags", String.class);
-                if (t.size() > 0) {
-                    for (String key : tagsColor.keySet()) {
-                        if (t.get(0).contains(key)) {
-                            backColor = tagsColor.get(key);
-                            break;
-                        }
-                    }
-                }
-
-                JSONObject object;
-                if (doc.containsKey("mode") && doc.get("mode") != null &&
-                        doc.getString("mode").equalsIgnoreCase(KindQuiz.TASHRIHI.getName()))
-                    object = tashrihiQuizController.convertDocToJSON(
-                            doc, true, false, false, true
-                    ).put("type", "quiz");
-                else
-                    object = regularQuizController.convertDocToJSON(
-                            doc, true, false, false, true
-                    ).put("type", "quiz");
-
-                object.put("backColor", backColor);
-                object.put("month", month);
-                jsonArray.put(object);
-            }
-
+            if (exam.getTags() != null)
+                addExamCard(jsonArray, exam, AllKindQuiz.IRYSC, allMonth, null);
             data.put("month", allMonth);
         }
 
         data.put("items", jsonArray);
-        return generateSuccessMsg("data", data);
+        return generateSuccessMsg(data);
+    }
+
+    private static void addExamCard(JSONArray rows, ExamMetadata exam, AllKindQuiz type,
+                                    List<String> months, List<String> tags) {
+        String month = getMonthSolarDate(exam.getCreatedAt());
+        if (!months.contains(month))
+            months.add(month);
+
+        String backColor = tagsColor.get("default");
+        if (exam.getTags() != null && !exam.getTags().isEmpty()) {
+            for (String key : tagsColor.keySet()) {
+                if (exam.getTags().get(0).contains(key)) {
+                    backColor = tagsColor.get(key);
+                    break;
+                }
+            }
+            if (tags != null) {
+                for (String tag : exam.getTags())
+                    if (!tags.contains(tag))
+                        tags.add(tag);
+            }
+        }
+
+        rows.put(ExamResponses.quiz(exam, type, null, true, false, false, true)
+                .put("type", "quiz").put("backColor", backColor).put("month", month));
     }
 
     public static String getPackagesDigest(ObjectId gradeId, ObjectId lessonId) {
@@ -1147,7 +990,7 @@ public class PackageController {
             jsonArray.put(jsonObject);
         }
 
-        return generateSuccessMsg("data", new JSONObject().put("items", jsonArray));
+        return generateSuccessMsg(new JSONObject().put("items", jsonArray));
     }
 
     public static String getPackageQuizzes(ObjectId packageId, boolean isAdmin) {
@@ -1157,35 +1000,13 @@ public class PackageController {
             return JSON_NOT_VALID_ID;
 
         JSONArray jsonArray = new JSONArray();
-        List<Document> iryscQuizzes = iryscQuizRepository.findByIdsWithNull(
-                packageDoc.getList("quizzes", ObjectId.class)
-        );
-        List<Document> openQuizzes = openQuizRepository.findByIdsWithNull(
-                packageDoc.getList("quizzes", ObjectId.class)
-        );
-        RegularQuizController regularQuizController = new RegularQuizController();
-        TashrihiQuizController tashrihiQuizController = new TashrihiQuizController();
+        List<ObjectId> ids = packageDoc.getList("quizzes", ObjectId.class);
+        for (ImmutableExamMetadata quiz : iryscQuizRepository.immutableMetadataByIds(ids))
+            jsonArray.put(ExamResponses.quiz(quiz, AllKindQuiz.IRYSC, null, true, isAdmin, false, false));
+        for (ImmutableExamMetadata quiz : openQuizRepository.immutableMetadataByIds(ids))
+            jsonArray.put(ExamResponses.quiz(quiz, AllKindQuiz.OPEN, null, true, isAdmin, false, false));
 
-        for (Document quiz : iryscQuizzes) {
-            QuizAbstract quizAbstract;
-            if (KindQuiz.REGULAR.getName().equals(quiz.getOrDefault("mode", "regular").toString()))
-                quizAbstract = regularQuizController;
-            else
-                quizAbstract = tashrihiQuizController;
-
-            jsonArray.put(quizAbstract.convertDocToJSON(quiz, true, isAdmin,
-                    false, false
-            ));
-        }
-        if (openQuizzes.size() > 0) {
-            OpenQuiz openQuiz = new OpenQuiz();
-            for (Document quiz : openQuizzes)
-                jsonArray.put(openQuiz.convertDocToJSON(quiz, true, isAdmin,
-                        false, false
-                ));
-        }
-
-        return generateSuccessMsg("data", jsonArray);
+        return generateSuccessMsg(jsonArray);
     }
 
 }

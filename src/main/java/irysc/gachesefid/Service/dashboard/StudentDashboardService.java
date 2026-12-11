@@ -1,5 +1,8 @@
 package irysc.gachesefid.Service.dashboard;
 
+import java.util.Collections;
+import java.util.stream.Stream;
+import irysc.gachesefid.entity.quiz.separated.ImmutableExamMetadata;
 import com.mongodb.BasicDBObject;
 import irysc.gachesefid.DB.Repository;
 import irysc.gachesefid.Dto.dashboard.Student.DashboardStatsDto;
@@ -34,7 +37,7 @@ public class StudentDashboardService {
     @Autowired
     private DashboardUtil dashboardUtil;
 
-    private Set<String> detectUserBranches(Document user, List<Document> userIRYSCQuizzes, List<Document> userOpenQuizzes) {
+    private Set<String> detectUserBranches(Document user, List<ImmutableExamMetadata> userIRYSCQuizzes, List<ImmutableExamMetadata> userOpenQuizzes) {
         Set<String> userBranches = new HashSet<>();
         if (user.containsKey("branches") && user.getList("branches", Object.class).size() > 0) {
             userBranches.addAll(
@@ -45,7 +48,7 @@ public class StudentDashboardService {
             userBranches.addAll(
                     userIRYSCQuizzes
                             .stream()
-                            .flatMap(document -> document.getList("tags", String.class).stream())
+                            .flatMap(document -> document.getTags() == null ? Stream.empty() : document.getTags().stream())
                             .filter(s -> s.contains("المپیاد"))
                             .map(s -> s.replace("المپیاد", "").strip())
                             .distinct()
@@ -56,7 +59,7 @@ public class StudentDashboardService {
             userBranches.addAll(
                     userOpenQuizzes
                             .stream()
-                            .flatMap(document -> document.getList("tags", String.class).stream())
+                            .flatMap(document -> document.getTags() == null ? Stream.empty() : document.getTags().stream())
                             .filter(s -> s.contains("المپیاد"))
                             .map(s -> s.replace("المپیاد", "").strip())
                             .distinct()
@@ -76,22 +79,13 @@ public class StudentDashboardService {
         DashboardStatsDto dashboardStatsDto;
         long curr = System.currentTimeMillis();
 
-        ArrayList<Document> userIRYSCQuizzes = studentDashboardConfig.getShowDashboard() ||
+        List<ImmutableExamMetadata> userIRYSCQuizzes = studentDashboardConfig.getShowDashboard() ||
                 studentDashboardConfig.getShowSuggestionForQuiz()
-                ? iryscQuizRepository.find(
-                and(
-                        exists("start"),
-                        in("students._id", user.getObjectId("_id"))
-                ),
-                QUIZ_DIGEST
-        ) : null;
-
-        List<Document> userOpenQuizzes = studentDashboardConfig.getShowDashboard() ||
+                ? iryscQuizRepository.immutableMetadataByIds(iryscQuizRepository.enrolledExams(user.getObjectId("_id"))).stream()
+                        .filter(metadata -> metadata.hasField("start")).collect(Collectors.toList()) : Collections.emptyList();
+        List<ImmutableExamMetadata> userOpenQuizzes = studentDashboardConfig.getShowDashboard() ||
                 studentDashboardConfig.getShowSuggestionForQuiz()
-                ? openQuizRepository.find(
-                in("students._id", user.getObjectId("_id")),
-                new BasicDBObject("tags", 1)
-        ) : null;
+                ? openQuizRepository.immutableMetadataByIds(openQuizRepository.enrolledExams(user.getObjectId("_id"))) : Collections.emptyList();
 
         if (studentDashboardConfig.getShowDashboard()) {
             Document rank = tarazRepository.findBySecKey(user.getObjectId("_id"));
@@ -113,15 +107,15 @@ public class StudentDashboardService {
                             generalCache == null
                                     ? 0
                                     : (Integer) generalCache.getOrDefault("activeIRYSCQuizzes", 0) +
-                                    openQuizRepository.count(
-                                            nin("students._id", user.getObjectId("_id"))
+                                    openQuizRepository.countMetadata(
+                                            nin("_id", openQuizRepository.enrolledExams(user.getObjectId("_id")))
                                     )
                     )
                     .passedQuizzes(
-                            userIRYSCQuizzes.stream().filter(document -> !document.containsKey("end") || document.getLong("end") < curr).count()
+                            userIRYSCQuizzes.stream().filter(document -> document.getEnd() == null || document.getEnd() < curr).count()
                     )
                     .activeQuizzes(
-                            userIRYSCQuizzes.stream().filter(document -> document.getLong("start") > curr).count()
+                            userIRYSCQuizzes.stream().filter(document -> document.getStart() > curr).count()
                     )
                     .userOpenQuizzes(userOpenQuizzes.size())
                     .totalQuizzes(userIRYSCQuizzes.size())
@@ -141,8 +135,8 @@ public class StudentDashboardService {
                             ? null
                             : userIRYSCQuizzes
                             .stream()
-                            .filter(document -> document.getLong("start") > curr && document.getLong("start") <= curr + ONE_DAY_MIL_SEC * 3)
-                            .map(QuizDigestDto::buildFromDoc)
+                            .filter(document -> document.getStart() > curr && document.getStart() <= curr + ONE_DAY_MIL_SEC * 3)
+                            .map(QuizDigestDto::fromExam)
                             .collect(Collectors.toList())
             );
         }

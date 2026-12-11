@@ -1,23 +1,27 @@
 package irysc.gachesefid.Controllers;
 
-import com.mongodb.client.model.Sorts;
-import irysc.gachesefid.Controllers.Badge.Utility;
-import irysc.gachesefid.Controllers.Level.LevelController;
-import irysc.gachesefid.DB.UserRepository;
-import irysc.gachesefid.Utility.StaticValues;
-import org.bson.Document;
-import org.bson.types.ObjectId;
-import org.json.JSONArray;
-import org.json.JSONObject;
-
-import java.util.ArrayList;
-import java.util.List;
-import java.util.stream.Collectors;
+import irysc.gachesefid.Models.AllKindQuiz;
+import irysc.gachesefid.Dto.Quiz.ExamResponses;
 
 import static com.mongodb.client.model.Filters.*;
 import static irysc.gachesefid.Main.GachesefidApplication.*;
 import static irysc.gachesefid.Utility.StaticValues.*;
 import static irysc.gachesefid.Utility.Utility.generateSuccessMsg;
+
+import com.mongodb.client.model.Sorts;
+import irysc.gachesefid.Controllers.Badge.Utility;
+import irysc.gachesefid.Controllers.Level.LevelController;
+import irysc.gachesefid.DB.UserRepository;
+import irysc.gachesefid.Utility.StaticValues;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.stream.Collectors;
+
+import org.bson.Document;
+import org.bson.types.ObjectId;
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 public class ProfileConfigController {
 
@@ -65,7 +69,7 @@ public class ProfileConfigController {
                 .put("showBranch", config != null && config.getBoolean("show_branch"))
                 .put("showSchool", config != null && config.getBoolean("show_school"))
                 .put("showCity", config != null && config.getBoolean("show_city"));
-        return generateSuccessMsg("data", jsonObject);
+        return generateSuccessMsg(jsonObject);
     }
 
     public static String getUserProfile(ObjectId userId) {
@@ -108,7 +112,7 @@ public class ProfileConfigController {
                 .put("showQuizzes", config != null &&
                                 config.getBoolean("show_quizzes")
 //                        && (
-//                                iryscQuizRepository.count()
+//                                iryscQuizRepository.countMetadata()
 //                        )
                 )
                 .put("showBadges", userBadgeRepository.exist(eq("user_id", userId)))
@@ -155,7 +159,7 @@ public class ProfileConfigController {
             }
         }
 
-        return generateSuccessMsg("data", jsonObject);
+        return generateSuccessMsg(jsonObject);
     }
 
     public static String getUserComments(ObjectId userId) {
@@ -172,10 +176,7 @@ public class ProfileConfigController {
                 0, 10
         );
 
-        return generateSuccessMsg(
-                "data",
-                CommentController.returnCommentsJSONArr(comments)
-        );
+        return generateSuccessMsg(CommentController.returnCommentsJSONArr(comments));
     }
 
     public static String getUserAdvisors(ObjectId userId) {
@@ -202,7 +203,7 @@ public class ProfileConfigController {
             ));
         }
 
-        return generateSuccessMsg("data", advisorsJSONArr);
+        return generateSuccessMsg(advisorsJSONArr);
     }
 
     public static String getUserTeachers(ObjectId userId) {
@@ -233,7 +234,7 @@ public class ProfileConfigController {
                 .put("rate", user.getOrDefault("teach_rate", 0))
         ));
 
-        return generateSuccessMsg("data", data);
+        return generateSuccessMsg(data);
     }
 
     public static String getUserContents(ObjectId userId) {
@@ -253,7 +254,7 @@ public class ProfileConfigController {
                 data.put(irysc.gachesefid.Controllers.Content.Utility.convertDigest(doc, false))
         );
 
-        return generateSuccessMsg("data", data);
+        return generateSuccessMsg(data);
     }
 
     public static String getUserQuizzes(ObjectId userId) {
@@ -262,49 +263,61 @@ public class ProfileConfigController {
             return JSON_NOT_ACCESS;
 
         JSONArray jsonArray = new JSONArray();
-        iryscQuizRepository.findLimited(
-                eq("students._id", userId),
+        iryscQuizRepository.summaries(
+                in("_id", iryscQuizRepository.enrolledExams(userId)),
                 QUIZ_DIGEST, Sorts.descending("created_at"), 0, 10
-        ).forEach(document -> jsonArray.put(
-                regularQuizController.convertDocToJSON(
-                        document, true, false, false, false
+        ).forEach(summary -> jsonArray.put(
+                ExamResponses.quiz(
+                        summary.getMetadata(),
+                        AllKindQuiz.IRYSC,
+                        summary.getReportStatus(),
+                        true,
+                        false,
+                        false,
+                        false
                 )
         ));
-        if(jsonArray.length() < 10) {
-            openQuizRepository.findLimited(
-                    eq("students._id", userId),
+        if (jsonArray.length() < 10) {
+            openQuizRepository.summaries(
+                    in("_id", openQuizRepository.enrolledExams(userId)),
                     QUIZ_DIGEST, Sorts.descending("created_at"), 0, 10 - jsonArray.length()
-            ).forEach(document -> jsonArray.put(
-                    openQuiz.convertDocToJSON(
-                            document, true, false, false, false
-                    )
-            ));
+            ).forEach(summary -> jsonArray.put(
+                    ExamResponses.quiz(
+                            summary.getMetadata(),
+                            AllKindQuiz.OPEN,
+                            summary.getReportStatus(),
+                            true,
+                            false,
+                            false,
+                            false
+                    ))
+            );
         }
 
-        return generateSuccessMsg("data", jsonArray);
+        return generateSuccessMsg(jsonArray);
     }
 
     public static String getUserBadges(ObjectId userId) {
         Document userBadgeDoc = userBadgeRepository.findBySecKey(userId);
-        if(userBadgeDoc == null)
-            return generateSuccessMsg("data", new JSONArray());
+        if (userBadgeDoc == null)
+            return generateSuccessMsg(new JSONArray());
 
         List<ObjectId> badgeIds = userBadgeDoc.getList("badges", Document.class)
                 .stream().map(document -> document.getObjectId("_id"))
                 .collect(Collectors.toList());
 
         List<Document> badges = badgeRepository.findByIds(badgeIds, false);
-        if(badges == null)
-            return generateSuccessMsg("data", new JSONArray());
+        if (badges == null)
+            return generateSuccessMsg(new JSONArray());
 
         JSONArray jsonArray = new JSONArray();
-        for(Document badge : badges) {
+        for (Document badge : badges) {
             jsonArray.put(
                     Utility.convertToJSON(badge, false, true)
                             .put("hasIt", true)
             );
         }
 
-        return generateSuccessMsg("data", jsonArray);
+        return generateSuccessMsg(jsonArray);
     }
 }

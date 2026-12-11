@@ -1,0 +1,908 @@
+[
+  {
+    "collection": "psychology_settings",
+    "indexes": [
+      {
+        "name": "_id_",
+        "key": {
+          "_id": 1
+        },
+        "unique": true
+      },
+      {
+        "name": "slug_1",
+        "key": {
+          "slug": 1
+        },
+        "unique": true
+      }
+    ]
+  },
+  {
+    "collection": "psychology_exam",
+    "indexes": [
+      {
+        "name": "_id_",
+        "key": {
+          "_id": 1
+        },
+        "unique": true
+      }
+    ]
+  },
+  {
+    "collection": "config",
+    "indexes": [
+      {
+        "name": "_id_",
+        "key": {
+          "_id": 1
+        },
+        "unique": true
+      }
+    ]
+  },
+  {
+    "collection": "sms_queue",
+    "indexes": [
+      {
+        "name": "_id_",
+        "key": {
+          "_id": 1
+        },
+        "unique": true
+      }
+    ]
+  },
+  {
+    "collection": "video_seen",
+    "indexes": [
+      {
+        "name": "_id_",
+        "key": {
+          "_id": 1
+        },
+        "unique": true
+      }
+    ]
+  },
+  {
+    "collection": "ticket",
+    "indexes": [
+      {
+        "name": "_id_",
+        "key": {
+          "_id": 1
+        },
+        "unique": true
+      }
+    ]
+  },
+  {
+    "collection": "advise_exam_tag",
+    "indexes": [
+      {
+        "name": "_id_",
+        "key": {
+          "_id": 1
+        },
+        "unique": true
+      }
+    ]
+  },
+  {
+    "collection": "subject",
+    "indexes": [
+      {
+        "name": "_id_",
+        "key": {
+          "_id": 1
+        },
+        "unique": true
+      }
+    ]
+  },
+  {
+    "collection": "content",
+    "indexes": [
+      {
+        "name": "_id_",
+        "key": {
+          "_id": 1
+        },
+        "unique": true
+      }
+    ]
+  },
+  {
+    "collection": "settlement_request",
+    "indexes": [
+      {
+        "name": "_id_",
+        "key": {
+          "_id": 1
+        },
+        "unique": true
+      }
+    ]
+  },
+  {
+    "collection": "level",
+    "indexes": [
+      {
+        "name": "_id_",
+        "key": {
+          "_id": 1
+        },
+        "unique": true
+      }
+    ]
+  },
+  {
+    "collection": "module",
+    "indexes": [
+      {
+        "name": "_id_",
+        "key": {
+          "_id": 1
+        },
+        "unique": true
+      }
+    ]
+  },
+  {
+    "collection": "access_request",
+    "indexes": [
+      {
+        "name": "_id_",
+        "key": {
+          "_id": 1
+        },
+        "unique": true
+      }
+    ]
+  },
+  {
+    "collection": "user_point",
+    "indexes": [
+      {
+        "name": "_id_",
+        "key": {
+          "_id": 1
+        },
+        "unique": true
+      }
+    ]
+  },
+  {
+    "collection": "advice_report",
+    "indexes": [
+      {
+        "name": "_id_",
+        "key": {
+          "_id": 1
+        },
+        "unique": true
+      }
+    ]
+  },
+  {
+    "collection": "city",
+    "indexes": [
+      {
+        "name": "_id_",
+        "key": {
+          "_id": 1
+        },
+        "unique": true
+      }
+    ]
+  },
+  {
+    "collection": "grade",
+    "indexes": [
+      {
+        "name": "_id_",
+        "key": {
+          "_id": 1
+        },
+        "unique": true
+      }
+    ]
+  },
+  {
+    "collection": "notif",
+    "indexes": [
+      {
+        "name": "_id_",
+        "key": {
+          "_id": 1
+        },
+        "unique": true
+      }
+    ]
+  },
+  {
+    "collection": "rss",
+    "indexes": [
+      {
+        "name": "_id_",
+        "key": {
+          "_id": 1
+        },
+        "unique": true
+      }
+    ]
+  },
+  {
+    "collection": "gift",
+    "indexes": [
+      {
+        "name": "_id_",
+        "key": {
+          "_id": 1
+        },
+        "unique": true
+      }
+    ]
+  },
+  {
+    "collection": "question",
+    "indexes": [
+      {
+        "name": "_id_",
+        "key": {
+          "_id": 1
+        },
+        "unique": true
+      }
+    ]
+  },
+  {
+    "collection": "package_level",
+    "indexes": [
+      {
+        "name": "_id_",
+        "key": {
+          "_id": 1
+        },
+        "unique": true
+      }
+    ]
+  },
+  {
+    "collection": "offcode",
+    "indexes": [
+      {
+        "name": "_id_",
+        "key": {
+          "_id": 1
+        },
+        "unique": true
+      }
+    ]
+  },
+  {
+    "collection": "taraz_ranking",
+    "indexes": [
+      {
+        "name": "_id_",
+        "key": {
+          "_id": 1
+        },
+        "unique": true
+      }
+    ]
+  },
+  {
+    "collection": "psychology_rating",
+    "indexes": [
+      {
+        "name": "_id_",
+        "key": {
+          "_id": 1
+        },
+        "unique": true
+      },
+      {
+        "name": "exam_id_1",
+        "key": {
+          "exam_id": 1
+        },
+        "unique": false
+      }
+    ]
+  },
+  {
+    "collection": "credit",
+    "indexes": [
+      {
+        "name": "_id_",
+        "key": {
+          "_id": 1
+        },
+        "unique": true
+      }
+    ]
+  },
+  {
+    "collection": "missed_chunks",
+    "indexes": [
+      {
+        "name": "_id_",
+        "key": {
+          "_id": 1
+        },
+        "unique": true
+      }
+    ]
+  },
+  {
+    "collection": "advise_tag",
+    "indexes": [
+      {
+        "name": "_id_",
+        "key": {
+          "_id": 1
+        },
+        "unique": true
+      }
+    ]
+  },
+  {
+    "collection": "certificate",
+    "indexes": [
+      {
+        "name": "_id_",
+        "key": {
+          "_id": 1
+        },
+        "unique": true
+      }
+    ]
+  },
+  {
+    "collection": "seo",
+    "indexes": [
+      {
+        "name": "_id_",
+        "key": {
+          "_id": 1
+        },
+        "unique": true
+      }
+    ]
+  },
+  {
+    "collection": "profile_config",
+    "indexes": [
+      {
+        "name": "_id_",
+        "key": {
+          "_id": 1
+        },
+        "unique": true
+      }
+    ]
+  },
+  {
+    "collection": "custom_quiz",
+    "indexes": [
+      {
+        "name": "_id_",
+        "key": {
+          "_id": 1
+        },
+        "unique": true
+      }
+    ]
+  },
+  {
+    "collection": "advisor_meeting",
+    "indexes": [
+      {
+        "name": "_id_",
+        "key": {
+          "_id": 1
+        },
+        "unique": true
+      }
+    ]
+  },
+  {
+    "collection": "course_introduction",
+    "indexes": [
+      {
+        "name": "_id_",
+        "key": {
+          "_id": 1
+        },
+        "unique": true
+      }
+    ]
+  },
+  {
+    "collection": "quiz_package",
+    "indexes": [
+      {
+        "name": "_id_",
+        "key": {
+          "_id": 1
+        },
+        "unique": true
+      }
+    ]
+  },
+  {
+    "collection": "life_schedule",
+    "indexes": [
+      {
+        "name": "_id_",
+        "key": {
+          "_id": 1
+        },
+        "unique": true
+      }
+    ]
+  },
+  {
+    "collection": "teach_schedule",
+    "indexes": [
+      {
+        "name": "_id_",
+        "key": {
+          "_id": 1
+        },
+        "unique": true
+      }
+    ]
+  },
+  {
+    "collection": "life_style_tag",
+    "indexes": [
+      {
+        "name": "_id_",
+        "key": {
+          "_id": 1
+        },
+        "unique": true
+      }
+    ]
+  },
+  {
+    "collection": "video_bookmark",
+    "indexes": [
+      {
+        "name": "_id_",
+        "key": {
+          "_id": 1
+        },
+        "unique": true
+      }
+    ]
+  },
+  {
+    "collection": "teacher_bio",
+    "indexes": [
+      {
+        "name": "_id_",
+        "key": {
+          "_id": 1
+        },
+        "unique": true
+      }
+    ]
+  },
+  {
+    "collection": "question_tag",
+    "indexes": [
+      {
+        "name": "_id_",
+        "key": {
+          "_id": 1
+        },
+        "unique": true
+      }
+    ]
+  },
+  {
+    "collection": "user_level",
+    "indexes": [
+      {
+        "name": "_id_",
+        "key": {
+          "_id": 1
+        },
+        "unique": true
+      }
+    ]
+  },
+  {
+    "collection": "state",
+    "indexes": [
+      {
+        "name": "_id_",
+        "key": {
+          "_id": 1
+        },
+        "unique": true
+      }
+    ]
+  },
+  {
+    "collection": "content_config",
+    "indexes": [
+      {
+        "name": "_id_",
+        "key": {
+          "_id": 1
+        },
+        "unique": true
+      }
+    ]
+  },
+  {
+    "collection": "school",
+    "indexes": [
+      {
+        "name": "_id_",
+        "key": {
+          "_id": 1
+        },
+        "unique": true
+      }
+    ]
+  },
+  {
+    "collection": "comments",
+    "indexes": [
+      {
+        "name": "_id_",
+        "key": {
+          "_id": 1
+        },
+        "unique": true
+      }
+    ]
+  },
+  {
+    "collection": "mail",
+    "indexes": [
+      {
+        "name": "_id_",
+        "key": {
+          "_id": 1
+        },
+        "unique": true
+      }
+    ]
+  },
+  {
+    "collection": "branch",
+    "indexes": [
+      {
+        "name": "_id_",
+        "key": {
+          "_id": 1
+        },
+        "unique": true
+      }
+    ]
+  },
+  {
+    "collection": "question_report",
+    "indexes": [
+      {
+        "name": "_id_",
+        "key": {
+          "_id": 1
+        },
+        "unique": true
+      }
+    ]
+  },
+  {
+    "collection": "transaction",
+    "indexes": [
+      {
+        "name": "_id_",
+        "key": {
+          "_id": 1
+        },
+        "unique": true
+      }
+    ]
+  },
+  {
+    "collection": "test",
+    "indexes": [
+      {
+        "name": "_id_",
+        "key": {
+          "_id": 1
+        },
+        "unique": true
+      }
+    ]
+  },
+  {
+    "collection": "user_gift",
+    "indexes": [
+      {
+        "name": "_id_",
+        "key": {
+          "_id": 1
+        },
+        "unique": true
+      }
+    ]
+  },
+  {
+    "collection": "user",
+    "indexes": [
+      {
+        "name": "_id_",
+        "key": {
+          "_id": 1
+        },
+        "unique": true
+      }
+    ]
+  },
+  {
+    "collection": "content_quiz",
+    "indexes": [
+      {
+        "name": "_id_",
+        "key": {
+          "_id": 1
+        },
+        "unique": true
+      }
+    ]
+  },
+  {
+    "collection": "irysc_quiz",
+    "indexes": [
+      {
+        "name": "_id_",
+        "key": {
+          "_id": 1
+        },
+        "unique": true
+      }
+    ]
+  },
+  {
+    "collection": "school_question",
+    "indexes": [
+      {
+        "name": "_id_",
+        "key": {
+          "_id": 1
+        },
+        "unique": true
+      }
+    ]
+  },
+  {
+    "collection": "activation",
+    "indexes": [
+      {
+        "name": "_id_",
+        "key": {
+          "_id": 1
+        },
+        "unique": true
+      }
+    ]
+  },
+  {
+    "collection": "escape_quiz_questions",
+    "indexes": [
+      {
+        "name": "_id_",
+        "key": {
+          "_id": 1
+        },
+        "unique": true
+      }
+    ]
+  },
+  {
+    "collection": "mail_queue",
+    "indexes": [
+      {
+        "name": "_id_",
+        "key": {
+          "_id": 1
+        },
+        "unique": true
+      }
+    ]
+  },
+  {
+    "collection": "schedule",
+    "indexes": [
+      {
+        "name": "_id_",
+        "key": {
+          "_id": 1
+        },
+        "unique": true
+      }
+    ]
+  },
+  {
+    "collection": "escape_quiz",
+    "indexes": [
+      {
+        "name": "_id_",
+        "key": {
+          "_id": 1
+        },
+        "unique": true
+      }
+    ]
+  },
+  {
+    "collection": "exchange",
+    "indexes": [
+      {
+        "name": "_id_",
+        "key": {
+          "_id": 1
+        },
+        "unique": true
+      }
+    ]
+  },
+  {
+    "collection": "avatar",
+    "indexes": [
+      {
+        "name": "_id_",
+        "key": {
+          "_id": 1
+        },
+        "unique": true
+      }
+    ]
+  },
+  {
+    "collection": "author",
+    "indexes": [
+      {
+        "name": "_id_",
+        "key": {
+          "_id": 1
+        },
+        "unique": true
+      }
+    ]
+  },
+  {
+    "collection": "psychology_attempt",
+    "indexes": [
+      {
+        "name": "_id_",
+        "key": {
+          "_id": 1
+        },
+        "unique": true
+      },
+      {
+        "name": "exam_id_1_created_at_-1",
+        "key": {
+          "exam_id": 1,
+          "created_at": -1
+        },
+        "unique": false
+      },
+      {
+        "name": "user_id_1_created_at_-1",
+        "key": {
+          "user_id": 1,
+          "created_at": -1
+        },
+        "unique": false
+      }
+    ]
+  },
+  {
+    "collection": "advisor_finance_offer",
+    "indexes": [
+      {
+        "name": "_id_",
+        "key": {
+          "_id": 1
+        },
+        "unique": true
+      }
+    ]
+  },
+  {
+    "collection": "point",
+    "indexes": [
+      {
+        "name": "_id_",
+        "key": {
+          "_id": 1
+        },
+        "unique": true
+      }
+    ]
+  },
+  {
+    "collection": "config_dashboard",
+    "indexes": [
+      {
+        "name": "_id_",
+        "key": {
+          "_id": 1
+        },
+        "unique": true
+      }
+    ]
+  },
+  {
+    "collection": "school_quiz",
+    "indexes": [
+      {
+        "name": "_id_",
+        "key": {
+          "_id": 1
+        },
+        "unique": true
+      }
+    ]
+  },
+  {
+    "collection": "video_likes",
+    "indexes": [
+      {
+        "name": "_id_",
+        "key": {
+          "_id": 1
+        },
+        "unique": true
+      }
+    ]
+  },
+  {
+    "collection": "advisor_requests",
+    "indexes": [
+      {
+        "name": "_id_",
+        "key": {
+          "_id": 1
+        },
+        "unique": true
+      }
+    ]
+  },
+  {
+    "collection": "open_quiz",
+    "indexes": [
+      {
+        "name": "_id_",
+        "key": {
+          "_id": 1
+        },
+        "unique": true
+      }
+    ]
+  },
+  {
+    "collection": "video",
+    "indexes": [
+      {
+        "name": "_id_",
+        "key": {
+          "_id": 1
+        },
+        "unique": true
+      }
+    ]
+  }
+]

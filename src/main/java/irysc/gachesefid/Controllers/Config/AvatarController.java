@@ -1,23 +1,22 @@
 package irysc.gachesefid.Controllers.Config;
 
-import irysc.gachesefid.DB.UserRepository;
-import irysc.gachesefid.Kavenegar.utils.PairValue;
-import irysc.gachesefid.Utility.FileUtils;
-import irysc.gachesefid.Utility.Utility;
-import org.bson.Document;
-import org.bson.types.ObjectId;
-import org.json.JSONArray;
-import org.json.JSONObject;
-import org.springframework.web.multipart.MultipartFile;
-
-import java.util.ArrayList;
-
 import static com.mongodb.client.model.Filters.*;
 import static com.mongodb.client.model.Updates.set;
 import static irysc.gachesefid.Main.GachesefidApplication.*;
 import static irysc.gachesefid.Utility.StaticValues.*;
 import static irysc.gachesefid.Utility.Utility.generateErr;
 import static irysc.gachesefid.Utility.Utility.generateSuccessMsg;
+
+import irysc.gachesefid.DB.UserRepository;
+import irysc.gachesefid.Kavenegar.utils.PairValue;
+import irysc.gachesefid.Utility.FileUtils;
+import irysc.gachesefid.Utility.Utility;
+import java.util.ArrayList;
+import org.bson.Document;
+import org.bson.types.ObjectId;
+import org.json.JSONArray;
+import org.json.JSONObject;
+import org.springframework.web.multipart.MultipartFile;
 
 public class AvatarController {
 
@@ -86,9 +85,7 @@ public class AvatarController {
             );
         }
 
-        return Utility.generateSuccessMsg(
-                "data", data
-        );
+        return Utility.generateSuccessMsg(data);
     }
 
     public static String edit(ObjectId avatarId, MultipartFile file) {

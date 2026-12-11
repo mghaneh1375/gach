@@ -1,26 +1,25 @@
 package irysc.gachesefid.Controllers.Content;
 
-import irysc.gachesefid.DB.ContentRepository;
-import irysc.gachesefid.Exception.InvalidFieldsException;
-import irysc.gachesefid.Kavenegar.utils.PairValue;
-import irysc.gachesefid.Utility.FileUtils;
-import irysc.gachesefid.Utility.Utility;
-import org.bson.Document;
-import org.bson.types.ObjectId;
-import org.json.JSONArray;
-import org.json.JSONObject;
-import org.springframework.web.multipart.MultipartFile;
-
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.List;
-
 import static com.mongodb.client.model.Filters.exists;
 import static irysc.gachesefid.Main.GachesefidApplication.*;
 import static irysc.gachesefid.Utility.FileUtils.checkMultimediaFile;
 import static irysc.gachesefid.Utility.StaticValues.*;
 import static irysc.gachesefid.Utility.Utility.generateErr;
 import static irysc.gachesefid.Utility.Utility.generateSuccessMsg;
+
+import irysc.gachesefid.DB.ContentRepository;
+import irysc.gachesefid.Exception.InvalidFieldsException;
+import irysc.gachesefid.Kavenegar.utils.PairValue;
+import irysc.gachesefid.Utility.FileUtils;
+import irysc.gachesefid.Utility.Utility;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import org.bson.Document;
+import org.bson.types.ObjectId;
+import org.json.JSONArray;
+import org.json.JSONObject;
+import org.springframework.web.multipart.MultipartFile;
 
 public class ContentConfigController {
 
@@ -31,7 +30,7 @@ public class ContentConfigController {
             return JSON_NOT_UNKNOWN;
 
         if(!doc.containsKey("advs"))
-            return generateSuccessMsg("data", new JSONArray());
+            return generateSuccessMsg(new JSONArray());
 
         List<Document> advs = doc.getList("advs", Document.class);
         JSONArray jsonArray = new JSONArray();
@@ -45,7 +44,7 @@ public class ContentConfigController {
             );
         }
 
-        return generateSuccessMsg("data", jsonArray);
+        return generateSuccessMsg(jsonArray);
     }
 
     public static String removeAdv(ObjectId id) {
@@ -106,7 +105,7 @@ public class ContentConfigController {
         doc.put("advs", advs);
         contentConfigRepository.replaceOne(doc.getObjectId("_id"), doc);
 
-        return generateSuccessMsg("data", new JSONObject()
+        return generateSuccessMsg(new JSONObject()
                 .put("filename", filename)
                 .put("id", id.toString())
         );
@@ -235,7 +234,7 @@ public class ContentConfigController {
             Integer age2 = o2.getInt("priority");
             return age1.compareTo(age2);
         });
-        return generateSuccessMsg("data", jsonObjects);
+        return generateSuccessMsg(jsonObjects);
     }
 
     public static String store(ObjectId contentId, JSONObject data) {
@@ -261,7 +260,7 @@ public class ContentConfigController {
         else
             contentRepository.replaceOneWithoutClearCache(contentId, config);
 
-        return generateSuccessMsg("data", irysc.gachesefid.Controllers.Content.Utility.convertFAQDigest(doc, true));
+        return generateSuccessMsg(irysc.gachesefid.Controllers.Content.Utility.convertFAQDigest(doc, true));
     }
 
     public static String update(ObjectId id, JSONObject data, ObjectId contentId) {
@@ -289,7 +288,7 @@ public class ContentConfigController {
         else
             contentRepository.replaceOneWithoutClearCache(contentId, config);
 
-        return generateSuccessMsg("data", irysc.gachesefid.Controllers.Content.Utility.convertFAQDigest(faq, true));
+        return generateSuccessMsg(irysc.gachesefid.Controllers.Content.Utility.convertFAQDigest(faq, true));
     }
 
     public static String remove(ObjectId id, ObjectId contentId) {

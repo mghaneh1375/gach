@@ -32,6 +32,7 @@ public class WhiteList {
             "/general/fetchSchoolsDigest",
             "/general/fetchContentDigests",
             "/general/rss",
+            "/psychology/public/**",
             "/profile/public/getUserProfile/**",
             "/profile/public/getUserComments/**",
             "/profile/public/getUserAdvisors/**",
@@ -103,7 +104,6 @@ public class WhiteList {
             "/public/video/userVideos/**",
             "/public/video/userInfo/**",
 
-            "/admin/command/fillTeacherBio",
             "/admin/command/fixVideosBug",
             "/admin/command/sitemap.xml",
     };

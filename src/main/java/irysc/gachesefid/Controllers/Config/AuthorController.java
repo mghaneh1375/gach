@@ -1,19 +1,5 @@
 package irysc.gachesefid.Controllers.Config;
 
-import com.google.common.base.CaseFormat;
-import com.mongodb.BasicDBObject;
-import irysc.gachesefid.Kavenegar.utils.PairValue;
-import irysc.gachesefid.Utility.Utility;
-import org.bson.Document;
-import org.bson.conversions.Bson;
-import org.bson.types.ObjectId;
-import org.json.JSONArray;
-import org.json.JSONObject;
-
-import java.util.ArrayList;
-import java.util.List;
-import java.util.regex.Pattern;
-
 import static com.mongodb.client.model.Filters.*;
 import static com.mongodb.client.model.Updates.set;
 import static irysc.gachesefid.Main.GachesefidApplication.authorRepository;
@@ -21,6 +7,19 @@ import static irysc.gachesefid.Main.GachesefidApplication.questionRepository;
 import static irysc.gachesefid.Utility.StaticValues.JSON_NOT_VALID_ID;
 import static irysc.gachesefid.Utility.StaticValues.JSON_OK;
 import static irysc.gachesefid.Utility.Utility.generateSuccessMsg;
+
+import com.google.common.base.CaseFormat;
+import com.mongodb.BasicDBObject;
+import irysc.gachesefid.Kavenegar.utils.PairValue;
+import irysc.gachesefid.Utility.Utility;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.regex.Pattern;
+import org.bson.Document;
+import org.bson.conversions.Bson;
+import org.bson.types.ObjectId;
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 public class AuthorController {
 
@@ -146,7 +145,7 @@ public class AuthorController {
             }
         }
 
-        return generateSuccessMsg("data", jsonArray);
+        return generateSuccessMsg(jsonArray);
     }
 
     public static String getAuthorsKeyVals() {
@@ -160,7 +159,7 @@ public class AuthorController {
                     .put("name", doc.getString("name")));
         }
 
-        return generateSuccessMsg("data", jsonArray);
+        return generateSuccessMsg(jsonArray);
     }
 
     public static String getAuthors(String tag) {
@@ -205,6 +204,6 @@ public class AuthorController {
             jsonArray.put(jsonObject);
         }
 
-        return generateSuccessMsg("data", jsonArray);
+        return generateSuccessMsg(jsonArray);
     }
 }

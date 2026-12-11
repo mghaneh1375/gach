@@ -1,0 +1,36 @@
+const fs = require('fs');
+const assert = require('assert/strict');
+const root = '/var/www/admin_gach_ui/gach_ui';
+const babel = require(root + '/node_modules/@babel/core');
+const React = require(root + '/node_modules/react');
+const code = babel.transformSync(fs.readFileSync(root + '/src/screens/panel/quiz/components/Context.jsx', 'utf8'), {
+  babelrc: false, configFile: false, plugins: ['@babel/plugin-transform-react-jsx', '@babel/plugin-transform-modules-commonjs'],
+}).code;
+const mod = {exports: {}};
+new Function('require', 'exports', 'module', code)(name => {assert.equal(name, 'react'); return React;}, mod.exports, mod);
+const {quizReducer} = mod.exports;
+const first = Object.freeze({id: 'same', generalMode: 'irysc', title: 'old', studentsCount: 20});
+const second = Object.freeze({id: 'same', generalMode: 'open', title: 'open'});
+const list = Object.freeze([first, second]);
+const state = {quizzes: list, selectedQuiz: first};
+const edited = quizReducer(state, {selectedQuiz: {...first, title: 'edited', questions: [{id: 'Q'}]}, needUpdate: true});
+assert.equal(edited.quizzes[0].title, 'edited');
+assert.equal(edited.quizzes[0].studentsCount, 20);
+assert.equal(edited.quizzes[1], second, 'same ID in another exam type stays untouched');
+assert(!Object.hasOwn(edited.quizzes[0], 'questions'));
+assert.equal(edited.selectedQuiz.questions.length, 1);
+assert.equal(first.title, 'old', 'updates never mutate existing rows');
+assert.equal(edited.needUpdate, false);
+const created = quizReducer(edited, current => ({quizzes: [{id: 'new'}, ...current.quizzes]}));
+assert.equal(created.quizzes.length, 3);
+assert.equal(edited.quizzes.length, 2);
+const missing = quizReducer({}, current => ({quizzes: [{id: 'new'}, ...(current.quizzes || [])]}));
+assert.equal(missing.quizzes.length, 1);
+console.log('PASS admin quiz state: atomic edits, immutable creation, type identity, detail isolation');
+const otherSelection = {...edited, selectedQuiz: {id: 'other', generalMode: 'irysc'}};
+const late = quizReducer(otherSelection, {savedQuiz: {...first, title: 'server response'}});
+assert.equal(late.selectedQuiz.id, 'other', 'late save must not replace another selected exam');
+assert.equal(late.quizzes[0].title, 'server response');
+assert.equal(late.quizzes[1].title, 'open');
+assert(!Object.hasOwn(late, 'savedQuiz'), 'save commands are not cached as state');
+console.log('PASS late save refreshes the correct row without replacing another selection');

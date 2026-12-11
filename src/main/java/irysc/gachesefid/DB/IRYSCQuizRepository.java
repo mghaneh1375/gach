@@ -1,32 +1,21 @@
 package irysc.gachesefid.DB;
 
 import irysc.gachesefid.Main.GachesefidApplication;
+import irysc.gachesefid.Models.AllKindQuiz;
 import irysc.gachesefid.Utility.FileUtils;
+import irysc.gachesefid.Service.Quiz.ExamReadCache;
+import java.util.List;
 import org.bson.Document;
 
-import java.util.List;
 
-public class IRYSCQuizRepository extends Common {
+public class IRYSCQuizRepository extends SeparatedQuizRepository {
 
-    public final static String FOLDER = "irysc_quizzes";
+    public static final String FOLDER = "irysc_quizzes";
 
-    public IRYSCQuizRepository() {
-        init();
+    public IRYSCQuizRepository(ExamReadCache cache) {
+        super(AllKindQuiz.IRYSC, cache);
     }
 
-    @Override
-    void init() {
-        table = "irysc_quiz";
-        documentMongoCollection = GachesefidApplication.mongoDatabase.getCollection(table);
-    }
 
-    @Override
-    public void cleanRemove(Document doc) {
-        if(!doc.containsKey("attaches"))
-            return;
 
-        List<String> attaches = doc.getList("attaches", String.class);
-        for(String attach : attaches)
-            FileUtils.removeFile(attach, FOLDER);
-    }
 }

@@ -1,5 +1,8 @@
 package irysc.gachesefid.Routes.API;
 
+import static irysc.gachesefid.DB.ExamRepositories.examRepository;
+import static irysc.gachesefid.DB.ExamRepositories.separatedExam;
+
 import irysc.gachesefid.Controllers.Quiz.AdminReportController;
 import irysc.gachesefid.Controllers.Quiz.EscapeQuizController;
 import irysc.gachesefid.Controllers.Quiz.OnlineStandingController;
@@ -37,9 +40,9 @@ public class ReportAPIRoutes extends Router {
             @PathVariable @EnumValidator(enumClazz = AllKindQuiz.class) String quizMode,
             @PathVariable @ObjectIdConstraint ObjectId quizId
     ) {
-        return AdminReportController.getStateReport(quizMode.equalsIgnoreCase(AllKindQuiz.IRYSC.getName()) ? iryscQuizRepository :
-                quizMode.equalsIgnoreCase(AllKindQuiz.OPEN.getName()) ? openQuizRepository :
-                        schoolQuizRepository, quizId);
+        if (separatedExam(quizMode))
+            return AdminReportController.getStateReport(examRepository(quizMode), quizId);
+        return AdminReportController.getStateReport(schoolQuizRepository, quizId);
     }
 
     @GetMapping(value = "/cityReport/{quizMode}/{quizId}")
@@ -48,9 +51,9 @@ public class ReportAPIRoutes extends Router {
             @PathVariable @EnumValidator(enumClazz = AllKindQuiz.class) String quizMode,
             @PathVariable @ObjectIdConstraint ObjectId quizId
     ) {
-        return AdminReportController.getCityReport(quizMode.equalsIgnoreCase(AllKindQuiz.IRYSC.getName()) ? iryscQuizRepository :
-                quizMode.equalsIgnoreCase(AllKindQuiz.OPEN.getName()) ? openQuizRepository :
-                        schoolQuizRepository, quizId);
+        if (separatedExam(quizMode))
+            return AdminReportController.getCityReport(examRepository(quizMode), quizId);
+        return AdminReportController.getCityReport(schoolQuizRepository, quizId);
     }
 
     @GetMapping(value = "/schoolReport/{quizMode}/{quizId}")
@@ -59,10 +62,9 @@ public class ReportAPIRoutes extends Router {
             @PathVariable @EnumValidator(enumClazz = AllKindQuiz.class) String quizMode,
             @PathVariable @ObjectIdConstraint ObjectId quizId
     ) {
-        return AdminReportController.getSchoolReport(
-                quizMode.equalsIgnoreCase(AllKindQuiz.IRYSC.getName()) ? iryscQuizRepository :
-                        quizMode.equalsIgnoreCase(AllKindQuiz.OPEN.getName()) ? openQuizRepository :
-                                schoolQuizRepository, quizId);
+        if (separatedExam(quizMode))
+            return AdminReportController.getSchoolReport(examRepository(quizMode), quizId);
+        return AdminReportController.getSchoolReport(schoolQuizRepository, quizId);
     }
 
     @GetMapping(value = "/genderReport/{quizMode}/{quizId}")
@@ -71,10 +73,9 @@ public class ReportAPIRoutes extends Router {
             @PathVariable @EnumValidator(enumClazz = AllKindQuiz.class) String quizMode,
             @PathVariable @ObjectIdConstraint ObjectId quizId
     ) {
-        return AdminReportController.getGenderReport(
-                quizMode.equalsIgnoreCase(AllKindQuiz.IRYSC.getName()) ? iryscQuizRepository :
-                        quizMode.equalsIgnoreCase(AllKindQuiz.OPEN.getName()) ? openQuizRepository :
-                                schoolQuizRepository, quizId);
+        if (separatedExam(quizMode))
+            return AdminReportController.getGenderReport(examRepository(quizMode), quizId);
+        return AdminReportController.getGenderReport(schoolQuizRepository, quizId);
     }
 
     @GetMapping(value = "/authorReport/{quizMode}/{quizId}")
@@ -83,10 +84,9 @@ public class ReportAPIRoutes extends Router {
             @PathVariable @EnumValidator(enumClazz = AllKindQuiz.class) String quizMode,
             @PathVariable @ObjectIdConstraint ObjectId quizId
     ) {
-        return AdminReportController.getAuthorReport(
-                quizMode.equalsIgnoreCase(AllKindQuiz.IRYSC.getName()) ? iryscQuizRepository :
-                        quizMode.equalsIgnoreCase(AllKindQuiz.OPEN.getName()) ? openQuizRepository :
-                                schoolQuizRepository, quizId);
+        return separatedExam(quizMode)
+                ? AdminReportController.getAuthorReport(examRepository(quizMode), quizId)
+                : AdminReportController.getAuthorReport(schoolQuizRepository, quizId);
     }
 
     @GetMapping(value = "/participantReport/{quizMode}/{quizId}")
@@ -96,10 +96,9 @@ public class ReportAPIRoutes extends Router {
                                     @PathVariable @ObjectIdConstraint ObjectId quizId
     ) throws NotAccessException, UnAuthException, NotActivateAccountException {
         Document user = getPrivilegeUser(request);
-        return AdminReportController.getParticipantReport(
-                quizMode.equalsIgnoreCase(AllKindQuiz.IRYSC.getName()) ? iryscQuizRepository :
-                        quizMode.equalsIgnoreCase(AllKindQuiz.OPEN.getName()) ? openQuizRepository :
-                                schoolQuizRepository, quizId, user
+        return separatedExam(quizMode)
+                ? AdminReportController.getParticipantReport(examRepository(quizMode), quizId, user)
+                : AdminReportController.getParticipantReport(schoolQuizRepository, quizId, user
         );
     }
 
@@ -112,10 +111,9 @@ public class ReportAPIRoutes extends Router {
         Document user = getPrivilegeUser(request);
         boolean isAdmin = Authorization.isAdmin(user.getList("accesses", String.class));
 
-        return AdminReportController.A1(
-                mode.equalsIgnoreCase(GeneralKindQuiz.IRYSC.getName()) ? iryscQuizRepository :
-                        mode.equalsIgnoreCase(AllKindQuiz.OPEN.getName()) ? openQuizRepository :
-                                schoolQuizRepository,
+        return separatedExam(mode)
+                ? AdminReportController.A1(examRepository(mode), isAdmin ? null : user.getObjectId("_id"), quizId)
+                : AdminReportController.A1(schoolQuizRepository,
                 isAdmin ? null : user.getObjectId("_id"), quizId
         );
     }
@@ -132,8 +130,8 @@ public class ReportAPIRoutes extends Router {
             UserTokenInfo userTokenInfo = getUserTokenInfo(request);
             isAdmin = Authorization.isAdmin(userTokenInfo.getAccesses());
             userId = userTokenInfo.getId();
+        } catch (Exception ignore) {
         }
-        catch (Exception ignore) {}
 
         if (mode.equalsIgnoreCase(AllKindQuiz.ONLINESTANDING.getName()))
             return OnlineStandingController.getOnlineQuizRankingTableDetail(quizId, isAdmin);
@@ -142,13 +140,13 @@ public class ReportAPIRoutes extends Router {
             return EscapeQuizController.getRanking(quizId, isAdmin);
 
         if (mode.equalsIgnoreCase(GeneralKindQuiz.IRYSC.getName()))
-            return StudentReportController.getRanking(iryscQuizRepository, isAdmin, null, quizId);
+            return StudentReportController.getRanking(examRepository(mode), isAdmin, null, quizId);
 
         if (userId == null)
             return JSON_NOT_ACCESS;
 
-        if (mode.equalsIgnoreCase(AllKindQuiz.OPEN.getName()))
-            return StudentReportController.getRanking(openQuizRepository, isAdmin, userId, quizId);
+        if (separatedExam(mode))
+            return StudentReportController.getRanking(examRepository(mode), isAdmin, userId, quizId);
 
         return StudentReportController.getRanking(
                 schoolQuizRepository,
@@ -160,10 +158,11 @@ public class ReportAPIRoutes extends Router {
 
     @GetMapping(value = "/getStudentStat/{mode}/{quizId}/{userId}")
     @ResponseBody
-    public String getStudentStat(HttpServletRequest request,
-                                 @PathVariable @EnumValidator(enumClazz = AllKindQuiz.class) String mode,
-                                 @PathVariable @ObjectIdConstraint ObjectId quizId,
-                                 @PathVariable @ObjectIdConstraint ObjectId userId
+    public String getStudentStat(
+            HttpServletRequest request,
+            @PathVariable @EnumValidator(enumClazz = AllKindQuiz.class) String mode,
+            @PathVariable @ObjectIdConstraint ObjectId quizId,
+            @PathVariable @ObjectIdConstraint ObjectId userId
     ) {
         ObjectId studentId = null;
         boolean isAdmin = false;
@@ -171,12 +170,12 @@ public class ReportAPIRoutes extends Router {
             UserTokenInfo userTokenInfo = getUserTokenInfo(request);
             isAdmin = Authorization.isAdmin(userTokenInfo.getAccesses());
             studentId = userTokenInfo.getId();
+        } catch (Exception ignore) {
         }
-        catch (Exception ignore) {}
 
         if (mode.equalsIgnoreCase(GeneralKindQuiz.IRYSC.getName()))
             return AdminReportController.getStudentStat(
-                    iryscQuizRepository, isAdmin ? null : "", quizId, userId, studentId == null
+                    examRepository(mode), isAdmin, quizId, userId, studentId == null
             );
 
         if (studentId == null)
@@ -188,13 +187,12 @@ public class ReportAPIRoutes extends Router {
         if (mode.equalsIgnoreCase(AllKindQuiz.CONTENT.getName()))
             return AdminReportController.getStudentStatContentQuiz(quizId, studentId);
 
-        if (!Authorization.hasAccessToThisStudent(userId, studentId))
+        if (!isAdmin && !Authorization.hasAccessToThisStudent(userId, studentId))
             return JSON_NOT_ACCESS;
 
-        return AdminReportController.getStudentStat(
-                mode.equalsIgnoreCase(AllKindQuiz.OPEN.getName()) ? openQuizRepository : schoolQuizRepository,
-                null, quizId, userId, false
-        );
+        if (separatedExam(mode))
+            return AdminReportController.getStudentStat(examRepository(mode), isAdmin, quizId, userId, false);
+        return AdminReportController.getStudentStat(quizId, userId);
     }
 
 
@@ -212,11 +210,9 @@ public class ReportAPIRoutes extends Router {
 //            boolean isAdmin = Authorization.isAdmin(user.getList("accesses", String.class));
             boolean isAdmin = true;
 
-            ByteArrayInputStream byteArrayInputStream = AdminReportController.getKarnameReportExcel(
-                    mode.equalsIgnoreCase(AllKindQuiz.IRYSC.getName()) ? iryscQuizRepository :
-                            mode.equalsIgnoreCase(AllKindQuiz.OPEN.getName()) ? openQuizRepository :
-                                    schoolQuizRepository, isAdmin, null, quizId
-            ); //user.getObjectId("_id")
+            ByteArrayInputStream byteArrayInputStream = separatedExam(mode)
+                    ? AdminReportController.getKarnameReportExcel(examRepository(mode), isAdmin, null, quizId)
+                    : AdminReportController.getKarnameReportExcel(schoolQuizRepository, isAdmin, null, quizId);
 
             response.setContentType("application/octet-stream");
             response.setHeader("Content-Disposition", "attachment; filename=karname_report.xlsx");
@@ -236,10 +232,8 @@ public class ReportAPIRoutes extends Router {
         Document user = getPrivilegeUser(request);
         boolean isAdmin = Authorization.isAdmin(user.getList("accesses", String.class));
 
-        return AdminReportController.getKarnameReport(
-                mode.equalsIgnoreCase(AllKindQuiz.IRYSC.getName()) ? iryscQuizRepository :
-                        mode.equalsIgnoreCase(AllKindQuiz.OPEN.getName()) ? openQuizRepository :
-                                schoolQuizRepository, isAdmin, user.getObjectId("_id"), quizId
-        );
+        return separatedExam(mode)
+                ? AdminReportController.getKarnameReport(examRepository(mode), isAdmin, user.getObjectId("_id"), quizId)
+                : AdminReportController.getKarnameReport(schoolQuizRepository, isAdmin, user.getObjectId("_id"), quizId);
     }
 }

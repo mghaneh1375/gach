@@ -1,5 +1,7 @@
 package irysc.gachesefid.Service.admin;
 
+import irysc.gachesefid.DB.SeparatedQuizRepository;
+import irysc.gachesefid.entity.quiz.separated.ExamMetadata;
 import com.mongodb.BasicDBObject;
 import com.mongodb.client.model.UpdateOneModel;
 import com.mongodb.client.model.WriteModel;
@@ -159,26 +161,24 @@ public class AdminCommandService {
         );
         doNormalizeTags(documents, contentRepository);
 
-        documents = openQuizRepository.find(
-                filter, null
-        );
-        doNormalizeTags(documents, openQuizRepository);
-
-        documents = iryscQuizRepository.find(
-                filter, null
-        );
-        doNormalizeTags(documents, iryscQuizRepository);
+        for (SeparatedQuizRepository repository : Arrays.asList(openQuizRepository, iryscQuizRepository)) {
+            for (ExamMetadata before : repository.metadata(filter, new BasicDBObject("tags", 1), null, 0, 0)) {
+                List<String> tags = before.getTags().stream().map(tag -> {
+                    if (tag.equals("المپیاد زیست")) return "المپیاد زیست‌شناسی";
+                    if (tag.equals("المپیاد نجوم")) return "المپیاد نجوم و اخترفیزیک";
+                    if (tag.equals("المپیاد اقتصاد")) return "المپیاد مدیریت، اقتصاد و حکمرانی";
+                    return tag;
+                }).collect(Collectors.toList());
+                repository.updateSettings(before.getId(), new Document("tags", tags));
+            }
+        }
 
         Set<String> tags = new HashSet<>();
         contentRepository.find(null, new BasicDBObject("tags", 1)).forEach(document -> {
             document.getList("tags", String.class).stream().filter(s -> s.startsWith("المپیاد")).forEach(tags::add);
         });
-        openQuizRepository.find(null, new BasicDBObject("tags", 1)).forEach(document -> {
-            document.getList("tags", String.class).stream().filter(s -> s.startsWith("المپیاد")).forEach(tags::add);
-        });
-        iryscQuizRepository.find(null, new BasicDBObject("tags", 1)).forEach(document -> {
-            document.getList("tags", String.class).stream().filter(s -> s.startsWith("المپیاد")).forEach(tags::add);
-        });
+        openQuizRepository.tags().stream().filter(s -> s.startsWith("المپیاد")).forEach(tags::add);
+        iryscQuizRepository.tags().stream().filter(s -> s.startsWith("المپیاد")).forEach(tags::add);
 
         return ResponseEntity.ok().body(tags);
     }
@@ -421,7 +421,7 @@ public class AdminCommandService {
     }
 
     private void iryscQuizForSitemap(StringBuilder xml) {
-        ArrayList<Document> quizzes = iryscQuizRepository.find(
+        List<ExamMetadata> quizzes = iryscQuizRepository.metadata(
                 and(
                         eq("visibility", true),
                         or(
@@ -432,18 +432,18 @@ public class AdminCommandService {
                 ),
                 new BasicDBObject("title", 1)
                         .append("created_at", 1)
-        );
+        , null, 0, 0);
 
         DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd");
-        for (Document doc : quizzes) {
+        for (ExamMetadata doc : quizzes) {
             String date = LocalDate.ofInstant(
-                    Instant.ofEpochMilli(doc.getLong("created_at")),
+                    Instant.ofEpochMilli(doc.getCreatedAt()),
                     ZoneId.systemDefault()
             ).format(formatter);
 
             xml.append("  <url>\n");
             xml.append("    <loc>https://e.irysc.com/buy/quiz/")
-                    .append(doc.getString("title").replace(" ", "_").replaceAll("_+", "_"))
+                    .append(doc.getTitle().replace(" ", "_").replaceAll("_+", "_"))
                     .append("</loc>\n");
             xml.append("    <lastmod>")
                     .append(date)
@@ -455,22 +455,22 @@ public class AdminCommandService {
     }
 
     private void openQuizForSitemap(StringBuilder xml) {
-        ArrayList<Document> packages = openQuizRepository.find(
+        List<ExamMetadata> packages = openQuizRepository.metadata(
                 eq("visibility", true),
                 new BasicDBObject("title", 1)
                         .append("created_at", 1)
-        );
+        , null, 0, 0);
 
         DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd");
-        for (Document doc : packages) {
+        for (ExamMetadata doc : packages) {
             String date = LocalDate.ofInstant(
-                    Instant.ofEpochMilli(doc.getLong("created_at")),
+                    Instant.ofEpochMilli(doc.getCreatedAt()),
                     ZoneId.systemDefault()
             ).format(formatter);
 
             xml.append("  <url>\n");
             xml.append("    <loc>https://e.irysc.com/buy/quiz/")
-                    .append(doc.getString("title").replace(" ", "_").replaceAll("_+", "_"))
+                    .append(doc.getTitle().replace(" ", "_").replaceAll("_+", "_"))
                     .append("</loc>\n");
             xml.append("    <lastmod>")
                     .append(date)

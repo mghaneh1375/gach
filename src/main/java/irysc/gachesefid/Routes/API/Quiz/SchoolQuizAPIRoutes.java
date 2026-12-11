@@ -1,6 +1,7 @@
 package irysc.gachesefid.Routes.API.Quiz;
 
 
+import irysc.gachesefid.Controllers.Quiz.ExamCorrectorController;
 import irysc.gachesefid.Controllers.Quiz.QuizController;
 import irysc.gachesefid.Controllers.Quiz.SchoolQuizController;
 import irysc.gachesefid.Controllers.Quiz.TashrihiQuizController;
@@ -54,7 +55,7 @@ public class SchoolQuizAPIRoutes extends Router {
 //        boolean isAdmin = Authorization.isAdmin(user.getList("accesses", String.class));
 //
 //        if (isAdmin && mode.equals(GeneralKindQuiz.IRYSC.getName()))
-//            return TashrihiQuizController.setCorrectors(iryscQuizRepository, null, quizId,
+//            return ExamCorrectorController.setCorrectors(iryscQuizRepository, null, quizId,
 //                    new JSONObject(jsonStr).getJSONArray("correctors")
 //            );
 
@@ -64,7 +65,7 @@ public class SchoolQuizAPIRoutes extends Router {
 //        );
 
         getAdminPrivilegeUserVoid(request);
-        return TashrihiQuizController.setCorrectors(iryscQuizRepository, null, quizId,
+        return ExamCorrectorController.setCorrectors(iryscQuizRepository, null, quizId,
                 new JSONObject(jsonStr).getJSONArray("correctors")
         );
     }
@@ -78,9 +79,9 @@ public class SchoolQuizAPIRoutes extends Router {
     ) throws NotAccessException, UnAuthException, NotActivateAccountException {
 
         Document user = getPrivilegeUser(request);
-        return TashrihiQuizController.getMyMarkList(
-                mode.equals(GeneralKindQuiz.IRYSC.getName()) ?
-                        iryscQuizRepository : schoolQuizRepository,
+        return mode.equals(GeneralKindQuiz.IRYSC.getName())
+                ? ExamCorrectorController.getMyMarkList(iryscQuizRepository, user.getObjectId("_id"), quizId, taskMode)
+                : TashrihiQuizController.getMyMarkList(schoolQuizRepository,
                 user.getObjectId("_id"), quizId, taskMode
         );
     }
@@ -102,9 +103,9 @@ public class SchoolQuizAPIRoutes extends Router {
         } catch (Exception ignore) {
         }
 
-        return TashrihiQuizController.getMyMarkListForSpecificStudent(
-                mode.equals(GeneralKindQuiz.IRYSC.getName()) ?
-                        iryscQuizRepository : schoolQuizRepository,
+        return mode.equals(GeneralKindQuiz.IRYSC.getName())
+                ? ExamCorrectorController.getMyMarkListForSpecificStudent(iryscQuizRepository, isAdmin ? null : userId, quizId, studentId)
+                : TashrihiQuizController.getMyMarkListForSpecificStudent(schoolQuizRepository,
                 isAdmin ? null : userId, quizId, studentId
         );
     }
@@ -116,9 +117,9 @@ public class SchoolQuizAPIRoutes extends Router {
                              @PathVariable @EnumValidator(enumClazz = GeneralKindQuiz.class) String mode,
                              @PathVariable @ObjectIdConstraint ObjectId quizId
     ) throws UnAuthException {
-        return TashrihiQuizController.getMyMarks(
-                mode.equals(GeneralKindQuiz.IRYSC.getName()) ?
-                        iryscQuizRepository : schoolQuizRepository,
+        return mode.equals(GeneralKindQuiz.IRYSC.getName())
+                ? ExamCorrectorController.getMyMarks(iryscQuizRepository, quizId, getUserId(request))
+                : TashrihiQuizController.getMyMarks(schoolQuizRepository,
                 quizId, getUserId(request)
         );
     }
@@ -164,9 +165,9 @@ public class SchoolQuizAPIRoutes extends Router {
         } catch (Exception ignore) {
         }
 
-        return TashrihiQuizController.getMyMarkListForSpecificQuestion(
-                mode.equals(GeneralKindQuiz.IRYSC.getName()) ?
-                        iryscQuizRepository : schoolQuizRepository,
+        return mode.equals(GeneralKindQuiz.IRYSC.getName())
+                ? ExamCorrectorController.getMyMarkListForSpecificQuestion(iryscQuizRepository, isAdmin ? null : userId, quizId, questionId)
+                : TashrihiQuizController.getMyMarkListForSpecificQuestion(schoolQuizRepository,
                 isAdmin ? null : userId,
                 quizId, questionId
         );
@@ -199,8 +200,9 @@ public class SchoolQuizAPIRoutes extends Router {
         UserTokenInfo userTokenInfo = getUserTokenInfo(request);
         boolean isAdmin = Authorization.isAdmin(userTokenInfo.getAccesses());
 
-        return TashrihiQuizController.setMark(
-                mode.equals(GeneralKindQuiz.IRYSC.getName()) ? iryscQuizRepository : schoolQuizRepository,
+        return mode.equals(GeneralKindQuiz.IRYSC.getName())
+                ? ExamCorrectorController.setMark(iryscQuizRepository, isAdmin ? null : userTokenInfo.getId(), quizId, questionId, studentId, Utility.convertPersian(new JSONObject(jsonStr)))
+                : TashrihiQuizController.setMark(schoolQuizRepository,
                 isAdmin ? null : userTokenInfo.getId(),
                 quizId, questionId, studentId, Utility.convertPersian(new JSONObject(jsonStr))
         );

@@ -1005,6 +1005,12 @@ public class Utility {
         return jsonObject.toString();
     }
 
+    public static String generateSuccessMsg(Object val) {
+        return new JSONObject()
+                .put("status", "ok")
+                .put("data", val).toString();
+    }
+
     public static String generateSuccessMsg(String key, Object val, PairValue... pairValues) {
 
         JSONObject jsonObject = new JSONObject()
@@ -1030,14 +1036,11 @@ public class Utility {
     }
 
     public static void printException(Exception x) {
-
         x.printStackTrace();
-
         System.out.println(x.getMessage());
         int limit = x.getStackTrace().length > 5 ? 5 : x.getStackTrace().length;
         for (int i = 0; i < limit; i++)
             System.out.println(x.getStackTrace()[i]);
-
     }
 
     private static void fillJSONWithUserCommonInfo(JSONObject jsonObject1, Document user) {
@@ -1285,9 +1288,10 @@ public class Utility {
         );
     }
 
-    public static Document findAccountOff(ObjectId userId,
-                                          long curr,
-                                          String section
+    public static Document findAccountOff(
+            ObjectId userId,
+            long curr,
+            String section
     ) {
         return offcodeRepository.findOne(
                 and(
@@ -1379,31 +1383,42 @@ public class Utility {
         return true;
     }
 
-    public static void logForOffCodeUsage(
-            Document offDoc, ObjectId userId,
-            String usedSection, Object usedFor
-    ) {
 
-        BasicDBObject update;
-
-        if (offDoc.containsKey("is_public") &&
-                offDoc.getBoolean("is_public")
-        ) {
-            List<ObjectId> students = offDoc.getList("students", ObjectId.class);
-            students.add(userId);
-            update = new BasicDBObject("students", students);
-        } else {
-
-            update = new BasicDBObject("used", true)
-                    .append("used_at", System.currentTimeMillis())
-                    .append("used_section", usedSection)
-                    .append("used_for", usedFor);
-        }
-
-        offcodeRepository.updateOne(
-                offDoc.getObjectId("_id"),
-                new BasicDBObject("$set", update)
+    /**
+     * Record discount usage after a successful transaction, if it has a discount.
+     */
+    public static void consumeOff(Document transaction) {
+        ObjectId offId = transaction.getObjectId("off_code");
+        if (offId == null) return;
+        Document off = offcodeRepository.findById(offId);
+        if (off == null) return;
+        logForOffCodeUsage(
+                off,
+                transaction.getObjectId("user_id"),
+                transaction.getString("section"),
+                transaction.get("products")
         );
+    }
+
+    public static void logForOffCodeUsage(Document offDoc, ObjectId userId, String usedSection, Object usedFor) {
+        if (offDoc.getBoolean("is_public", false)) {
+            offcodeRepository.updateOne(
+                    offDoc.getObjectId("_id"),
+                    new BasicDBObject("$addToSet", new BasicDBObject("students", userId))
+            );
+        } else {
+            offcodeRepository.updateOne(
+                    offDoc.getObjectId("_id"),
+                    new BasicDBObject(
+                            "$set",
+                            new BasicDBObject("used", true)
+                                    .append("used_at", System.currentTimeMillis())
+                                    .append("used_section", usedSection)
+                                    .append("used_for", usedFor)
+                    )
+            );
+        }
+        offcodeRepository.clearFromCache(offDoc.getObjectId("_id"));
     }
 
     public static Document findOff(String offCode, ObjectId userId) throws InvalidFieldsException {

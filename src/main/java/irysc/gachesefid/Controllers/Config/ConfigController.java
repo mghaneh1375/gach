@@ -1,19 +1,18 @@
 package irysc.gachesefid.Controllers.Config;
 
-import com.google.common.base.CaseFormat;
-import com.mongodb.BasicDBObject;
-import irysc.gachesefid.Utility.Utility;
-import org.bson.Document;
-import org.bson.types.ObjectId;
-import org.json.JSONArray;
-import org.json.JSONObject;
-
-import java.util.ArrayList;
-
 import static com.mongodb.client.model.Filters.eq;
 import static irysc.gachesefid.Main.GachesefidApplication.certificateRepository;
 import static irysc.gachesefid.Main.GachesefidApplication.configRepository;
 import static irysc.gachesefid.Utility.StaticValues.*;
+
+import com.google.common.base.CaseFormat;
+import com.mongodb.BasicDBObject;
+import irysc.gachesefid.Utility.Utility;
+import java.util.ArrayList;
+import org.bson.Document;
+import org.bson.types.ObjectId;
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 
 public class ConfigController {
@@ -27,9 +26,7 @@ public class ConfigController {
         jsonObject.put("minBuyAmountForShop", config.getOrDefault("min_buy_amount_for_shop", "").toString());
         jsonObject.put("percentOfShopBuy", config.getOrDefault("percent_of_shop_buy", "").toString());
 
-        return Utility.generateSuccessMsg(
-                "data", jsonObject
-        );
+        return Utility.generateSuccessMsg(jsonObject);
     }
 
     public static String getCert() {
@@ -61,9 +58,7 @@ public class ConfigController {
         jsonObject.put("forth", config.getOrDefault("forth_rank_cert_id", "").toString());
         jsonObject.put("fifth", config.getOrDefault("fifth_rank_cert_id", "").toString());
 
-        return Utility.generateSuccessMsg(
-                "data", jsonObject
-        );
+        return Utility.generateSuccessMsg(jsonObject);
     }
 
     public static String get() {
@@ -95,7 +90,7 @@ public class ConfigController {
 
         }
 
-        return Utility.generateSuccessMsg("data", jsonObject);
+        return Utility.generateSuccessMsg(jsonObject);
     }
 
     public static String update(JSONObject data) {

@@ -1,16 +1,5 @@
 package irysc.gachesefid.Controllers.Config;
 
-import irysc.gachesefid.Utility.FileUtils;
-import irysc.gachesefid.Utility.StaticValues;
-import irysc.gachesefid.Utility.Utility;
-import org.bson.Document;
-import org.bson.types.ObjectId;
-import org.json.JSONArray;
-import org.json.JSONObject;
-import org.springframework.web.multipart.MultipartFile;
-
-import java.util.ArrayList;
-
 import static com.mongodb.client.model.Filters.*;
 import static irysc.gachesefid.DB.PackageLevelRepository.PACKAGE_LEVEL_FOLDER;
 import static irysc.gachesefid.Main.GachesefidApplication.packageLevelRepository;
@@ -18,6 +7,16 @@ import static irysc.gachesefid.Main.GachesefidApplication.packageRepository;
 import static irysc.gachesefid.Utility.StaticValues.*;
 import static irysc.gachesefid.Utility.Utility.generateErr;
 import static irysc.gachesefid.Utility.Utility.generateSuccessMsg;
+
+import irysc.gachesefid.Utility.FileUtils;
+import irysc.gachesefid.Utility.StaticValues;
+import irysc.gachesefid.Utility.Utility;
+import java.util.ArrayList;
+import org.bson.Document;
+import org.bson.types.ObjectId;
+import org.json.JSONArray;
+import org.json.JSONObject;
+import org.springframework.web.multipart.MultipartFile;
 
 public class PackageLevelController {
 
@@ -41,8 +40,7 @@ public class PackageLevelController {
 
         packageLevelRepository.insertOne(doc);
         return generateSuccessMsg(
-                "data",
-                new JSONObject()
+            new JSONObject()
                         .put("id", doc.getObjectId("_id").toString())
                         .put("title", doc.getString("title"))
                         .put("icon", STATICS_SERVER + PACKAGE_LEVEL_FOLDER + "/" + doc.getString("icon"))
@@ -103,8 +101,7 @@ public class PackageLevelController {
         packageLevelRepository.replaceOne(id, level);
 
         return generateSuccessMsg(
-                "data",
-                new JSONObject()
+            new JSONObject()
                         .put("title", level.getString("title"))
                         .put("icon", STATICS_SERVER + PACKAGE_LEVEL_FOLDER + "/" + level.getString("icon"))
         );
@@ -122,6 +119,6 @@ public class PackageLevelController {
             );
         });
 
-        return generateSuccessMsg("data", jsonArray);
+        return generateSuccessMsg(jsonArray);
     }
 }

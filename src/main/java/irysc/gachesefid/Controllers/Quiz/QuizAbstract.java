@@ -1,8 +1,9 @@
 package irysc.gachesefid.Controllers.Quiz;
 
+import java.util.Map;
+
 import irysc.gachesefid.Kavenegar.utils.PairValue;
 import irysc.gachesefid.Models.QuestionType;
-import irysc.gachesefid.Utility.Utility;
 import org.bson.Document;
 import org.bson.types.ObjectId;
 import org.json.JSONObject;
@@ -71,7 +72,7 @@ public abstract class QuizAbstract {
         ObjectId id;
         ObjectId additionalId;
 
-        List<Document> studentAnswers;
+        Map<Object, Double> studentMarks;
         List<Double> marks;
 
         HashMap<ObjectId, Integer> subjectStateRanking;
@@ -120,13 +121,15 @@ public abstract class QuizAbstract {
             marks = new ArrayList<>();
         }
 
-        TashrihiQuestionStat(ObjectId id, String name,
-                             List<Document> studentAnswers) {
+        TashrihiQuestionStat(
+                ObjectId id, String name,
+                Map<Object, Double> studentMarks
+        ) {
             totalMark = 0;
             this.id = id;
             this.name = name;
 
-            this.studentAnswers = studentAnswers;
+            this.studentMarks = studentMarks;
 
             subjectMark = new HashMap<>();
             lessonMark = new HashMap<>();
@@ -161,11 +164,7 @@ public abstract class QuizAbstract {
             double qMark = question.getDouble("mark");
             totalMark += qMark;
 
-            Document ans = Utility.searchInDocumentsKeyVal(
-                    studentAnswers, "question_id", question.getObjectId("_id")
-            );
-
-            double mark = (ans != null && ans.containsKey("mark")) ? ans.getDouble("mark") : 0.0;
+            double mark = studentMarks.getOrDefault(question.getObjectId("_id"), 0.0);
             marks.add(mark);
 
             ObjectId subjectId = question.getObjectId("subject_id");
@@ -238,9 +237,9 @@ public abstract class QuizAbstract {
             double percent =
                     isForSubject ?
                             subjectMark.containsKey(oId) ?
-                            subjectMark.get(oId) / subjectTotalMark.get(oId) : 0 :
+                                    subjectMark.get(oId) / subjectTotalMark.get(oId) : 0 :
                             lessonMark.containsKey(oId) ?
-                            lessonMark.get(oId) / lessonTotalMark.get(oId) : 0;
+                                    lessonMark.get(oId) / lessonTotalMark.get(oId) : 0;
 
             percent *= 100;
 
@@ -306,13 +305,13 @@ public abstract class QuizAbstract {
             }
 
             fillByteArrWithDouble(isForSubject ?
-                    subjectMark.containsKey(oId) ? subjectMark.get(oId) : 0 :
-                    lessonMark.containsKey(oId) ? lessonMark.get(oId) : 0,
+                            subjectMark.containsKey(oId) ? subjectMark.get(oId) : 0 :
+                            lessonMark.containsKey(oId) ? lessonMark.get(oId) : 0,
                     out, 8
             );
             fillByteArrWithDouble(isForSubject ?
-                    subjectTotalMark.containsKey(oId) ? subjectTotalMark.get(oId) : 0 :
-                    lessonTotalMark.containsKey(oId) ? lessonTotalMark.get(oId) : 0,
+                            subjectTotalMark.containsKey(oId) ? subjectTotalMark.get(oId) : 0 :
+                            lessonTotalMark.containsKey(oId) ? lessonTotalMark.get(oId) : 0,
                     out, 10
             );
 
@@ -442,8 +441,8 @@ public abstract class QuizAbstract {
         }
 
         short doCorrectMultiSentence(Document question, int idx) {
-            if(studentAnswers.size() <= idx)
-                return (short)0;
+            if (studentAnswers.size() <= idx)
+                return (short) 0;
             String stdAns = studentAnswers.get(idx).getValue().toString();
             String answer = question.getString("answer");
             double qMark = question.getDouble("mark");
@@ -483,12 +482,10 @@ public abstract class QuizAbstract {
                     if (c == 2) {
 //                        p += 10;
                         p += 20;
-                    }
-                    else if (c == 3) {
+                    } else if (c == 3) {
 //                        p += 30;
                         p += 40;
-                    }
-                    else if (c == 4)
+                    } else if (c == 4)
                         p += 60;
                 }
 
@@ -572,8 +569,7 @@ public abstract class QuizAbstract {
 
                 updateStats(mark, question, qMark, status);
                 return status;
-            }
-            catch (Exception x) {
+            } catch (Exception x) {
                 System.out.println(x.getMessage());
             }
 
@@ -671,8 +667,8 @@ public abstract class QuizAbstract {
                 percent = isForSubject ?
                         subjectTotalMark.get(oId) == 0 ? 0 : subjectMark.get(oId) / subjectTotalMark.get(oId) :
                         lessonTotalMark.get(oId) == 0 ? 0 : lessonMark.get(oId) / lessonTotalMark.get(oId);
+            } catch (Exception ignore) {
             }
-            catch (Exception ignore) {}
 
             percent *= 100;
 
@@ -724,11 +720,11 @@ public abstract class QuizAbstract {
             byte[] bb = ByteBuffer.allocate(4).putInt((int) t).array();
             out[0] = bb[2];
             out[1] = bb[3];
-            out[2] = w == null ? (byte)0 : (byte) w.intValue();
-            out[3] = c == null ? (byte)0 : (byte) c.intValue();
-            out[4] = ic == null ? (byte)0 : (byte) ic.intValue();
+            out[2] = w == null ? (byte) 0 : (byte) w.intValue();
+            out[3] = c == null ? (byte) 0 : (byte) c.intValue();
+            out[4] = ic == null ? (byte) 0 : (byte) ic.intValue();
 
-            if(p == null)
+            if (p == null)
                 p = 0.0;
 
             boolean minus = false;

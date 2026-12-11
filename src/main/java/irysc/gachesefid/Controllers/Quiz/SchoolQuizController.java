@@ -1,5 +1,16 @@
 package irysc.gachesefid.Controllers.Quiz;
 
+import static com.mongodb.client.model.Filters.eq;
+import static irysc.gachesefid.Controllers.Finance.PayPing.goToPayment;
+import static irysc.gachesefid.Controllers.Question.Utilities.checkAnswer;
+import static irysc.gachesefid.Controllers.Quiz.QuizController.payFromWallet;
+import static irysc.gachesefid.Controllers.Quiz.Utility.hasAccess;
+import static irysc.gachesefid.Main.GachesefidApplication.*;
+import static irysc.gachesefid.Utility.Excel.getCellValue;
+import static irysc.gachesefid.Utility.StaticValues.*;
+import static irysc.gachesefid.Utility.Utility.*;
+import static irysc.gachesefid.Utility.Utility.generateSuccessMsg;
+
 import com.google.common.base.CaseFormat;
 import com.mongodb.BasicDBObject;
 import com.mongodb.client.model.InsertOneModel;
@@ -11,6 +22,10 @@ import irysc.gachesefid.Models.*;
 import irysc.gachesefid.Utility.Excel;
 import irysc.gachesefid.Utility.FileUtils;
 import irysc.gachesefid.Validator.EnumValidatorImp;
+import java.io.File;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Random;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.Row;
 import org.bson.Document;
@@ -19,22 +34,6 @@ import org.bson.types.ObjectId;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import org.springframework.web.multipart.MultipartFile;
-
-import java.io.File;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Random;
-
-import static com.mongodb.client.model.Filters.eq;
-import static irysc.gachesefid.Controllers.Finance.PayPing.goToPayment;
-import static irysc.gachesefid.Controllers.Question.Utilities.checkAnswer;
-import static irysc.gachesefid.Controllers.Quiz.QuizController.payFromWallet;
-import static irysc.gachesefid.Controllers.Quiz.Utility.hasAccess;
-import static irysc.gachesefid.Main.GachesefidApplication.*;
-import static irysc.gachesefid.Utility.Excel.getCellValue;
-import static irysc.gachesefid.Utility.StaticValues.*;
-import static irysc.gachesefid.Utility.Utility.*;
-import static irysc.gachesefid.Utility.Utility.generateSuccessMsg;
 
 public class SchoolQuizController {
 
@@ -396,8 +395,7 @@ public class SchoolQuizController {
 
             schoolQuizRepository.insertOne(newDoc);
 
-            return generateSuccessMsg("data",
-                    new RegularQuizController().convertSchoolDocToJSON(newDoc, true, true, true));
+            return generateSuccessMsg(new RegularQuizController().convertSchoolDocToJSON(newDoc, true, true, true));
 
         } catch (InvalidFieldsException e) {
             return generateErr(e.getMessage());
@@ -438,7 +436,7 @@ public class SchoolQuizController {
                     .put("count", studentsCount)
             );
 
-            return generateSuccessMsg("data", jsonArray);
+            return generateSuccessMsg(jsonArray);
 
         } catch (InvalidFieldsException e) {
             return generateErr(e.getMessage());
@@ -483,8 +481,7 @@ public class SchoolQuizController {
 
             if (offDoc != null) {
                 offAmount +=
-                        offDoc.getString("type").equals(OffCodeTypes.PERCENT.getName()) ?
-                                shouldPayDouble * offDoc.getInteger("amount") / 100.0 :
+                        offDoc.getString("type").equals(OffCodeTypes.PERCENT.getName()) ? (shouldPayDouble * offDoc.getInteger("amount")) / 100.0 :
                                 offDoc.getInteger("amount")
                 ;
                 shouldPayDouble = total - offAmount;
@@ -602,8 +599,7 @@ public class SchoolQuizController {
             if (offDoc != null) {
 
                 double offAmount =
-                        offDoc.getString("type").equals(OffCodeTypes.PERCENT.getName()) ?
-                                shouldPayDouble * offDoc.getInteger("amount") / 100.0 :
+                        offDoc.getString("type").equals(OffCodeTypes.PERCENT.getName()) ? (shouldPayDouble * offDoc.getInteger("amount")) / 100.0 :
                                 offDoc.getInteger("amount");
 
                 jsonObject.put("off", offAmount);
@@ -625,7 +621,7 @@ public class SchoolQuizController {
             shouldPayDouble = Math.max(0, shouldPayDouble);
             jsonObject.put("shouldPay", (int) shouldPayDouble);
 
-            return generateSuccessMsg("data", jsonObject);
+            return generateSuccessMsg(jsonObject);
 
         } catch (InvalidFieldsException e) {
             return generateErr(e.getMessage());
@@ -824,7 +820,7 @@ public class SchoolQuizController {
                     continue;
 
                 if (justMarked != null && justMarked &&
-                        !(boolean) student.getOrDefault("mark", false)
+                        !((boolean) student.getOrDefault("mark", false))
                 )
                     continue;
 

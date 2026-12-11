@@ -1,10 +1,13 @@
 package irysc.gachesefid.Controllers.Quiz;
 
 
+import irysc.gachesefid.entity.quiz.separated.ImmutableExamMetadata;
 import irysc.gachesefid.Controllers.Question.Utilities;
 import irysc.gachesefid.DB.Common;
 import irysc.gachesefid.DB.IRYSCQuizRepository;
+import irysc.gachesefid.DB.SeparatedQuizRepository;
 import irysc.gachesefid.DB.SchoolQuizRepository;
+import irysc.gachesefid.entity.quiz.separated.ExamMetadata;
 import irysc.gachesefid.Exception.InvalidFieldsException;
 import irysc.gachesefid.Kavenegar.utils.PairValue;
 import irysc.gachesefid.Models.KindQuiz;
@@ -24,6 +27,7 @@ import java.util.*;
 import static irysc.gachesefid.Main.GachesefidApplication.questionRepository;
 import static irysc.gachesefid.Main.GachesefidApplication.schoolQuestionRepository;
 import static irysc.gachesefid.Utility.StaticValues.*;
+import static irysc.gachesefid.Utility.Utility.generateErr;
 import static irysc.gachesefid.Utility.Utility.searchInDocumentsKeyVal;
 import static irysc.gachesefid.Utility.Utility.searchInDocumentsKeyValIdx;
 
@@ -748,7 +752,7 @@ public class Utility {
         if (quiz == null)
             throw new InvalidFieldsException(JSON_NOT_VALID_ID);
 
-        if (db instanceof IRYSCQuizRepository || user == null) {
+        if (user == null) {
             if (user != null && !quiz.getBoolean("visibility"))
                 throw new InvalidFieldsException(JSON_NOT_ACCESS);
             return quiz;
@@ -774,15 +778,33 @@ public class Utility {
         return quiz;
     }
 
+    static ImmutableExamMetadata hasImmutableMetadataAccess(
+            SeparatedQuizRepository repository, ObjectId userId, ObjectId quizId
+    ) throws InvalidFieldsException {
+        ImmutableExamMetadata metadata = repository.immutableMetadata(quizId);
+        if (metadata == null) throw new InvalidFieldsException(JSON_NOT_VALID_ID);
+        if (userId != null && !userId.equals(metadata.getCreatedBy())) throw new InvalidFieldsException(JSON_NOT_ACCESS);
+        return metadata;
+    }
+
+    static ExamMetadata hasMetadataAccess(SeparatedQuizRepository repository, ObjectId userId, ObjectId quizId) throws InvalidFieldsException {
+        ExamMetadata metadata = repository.metadata(quizId);
+        if (metadata == null) throw new InvalidFieldsException(JSON_NOT_VALID_ID);
+        if (userId != null && !userId.equals(metadata.getCreatedBy())) throw new InvalidFieldsException(JSON_NOT_ACCESS);
+        return metadata;
+    }
+
+    static Document hasProtectedAttemptAccess(Common db, ObjectId userId, ObjectId quizId) throws InvalidFieldsException {
+        return hasProtectedAccess(db, userId, quizId);
+    }
+
     static Document hasProtectedAccess(Common db, ObjectId userId, ObjectId quizId
     ) throws InvalidFieldsException {
-
         Document quiz = db.findById(quizId);
-
         if (quiz == null)
             throw new InvalidFieldsException(JSON_NOT_VALID_ID);
 
-        if (db instanceof IRYSCQuizRepository || userId == null) {
+        if (userId == null) {
 
             if (userId != null && !quiz.getBoolean("visibility"))
                 throw new InvalidFieldsException(JSON_NOT_ACCESS);
@@ -929,10 +951,10 @@ public class Utility {
 
         int idx = ids.indexOf(questionId);
         if (idx < 0)
-            throw new InvalidFieldsException("param is not valid");
+            throw new InvalidFieldsException("اطلاعات ارسال‌شده معتبر نیست.");
 
         if (!uploadableList.get(idx))
-            throw new InvalidFieldsException("not access");
+            throw new InvalidFieldsException("شما اجازه بارگذاری پاسخ این سوال را ندارید.");
 
         if (file.getSize() > ONE_MB * 5)
             throw new InvalidFieldsException("حداکثر سایز قابل بارگذاری در این قسمت 5MB می باشد.");
@@ -941,19 +963,19 @@ public class Utility {
         if (fileType == null)
             throw new InvalidFieldsException("تنها عکس می توان در این قسمت بارگذاری کرد.");
 
-        String folder = db instanceof IRYSCQuizRepository ?
-                IRYSCQuizRepository.FOLDER + "/studentAnswers/" :
+        String folder = 
                 SchoolQuizRepository.FOLDER + "/studentAnswers/";
 
         String filename = FileUtils.uploadFile(file, folder);
 
         if (filename == null)
-            throw new InvalidFieldsException("unknown file upload");
+            throw new InvalidFieldsException("بارگذاری فایل ناموفق بود");
 
         Document ans = searchInDocumentsKeyVal(
                 stdAnswers, "question_id", questionId
         );
 
+        String previousFilename = ans == null ? null : ans.getString("answer");
         if (ans == null) {
             ans = new Document("_id", new ObjectId())
                     .append("answer_at", curr)
@@ -964,15 +986,25 @@ public class Utility {
             stdAnswers.add(ans);
         } else {
 
-            if (ans.containsKey("answer") && !ans.getString("answer").isEmpty())
-                FileUtils.removeFile(ans.getString("answer"), folder);
-
             ans.put("answer_at", curr);
             ans.put("answer", filename);
         }
 
-        db.replaceOne(doc.getObjectId("_id"), doc);
+        try {
+            db.replaceOne(doc.getObjectId("_id"), doc);
+        } catch (RuntimeException failure) {
+            FileUtils.removeFile(filename, folder);
+            throw failure;
+        }
+        if (previousFilename != null && !previousFilename.isEmpty() && !previousFilename.equals(filename))
+                FileUtils.removeFile(previousFilename, folder);
         return STATICS_SERVER + folder + filename;
+    }
+
+    private static String invalidAnswer(int index) {
+        return generateErr(index < 0 ? "تعداد پاسخ‌ها با تعداد سوالات آزمون مطابقت ندارد." :
+                        "پاسخ نامعتبر برای سوال " + (index + 1),
+                new PairValue("code", "INVALID_ANSWER"), new PairValue("questionIndex", index));
     }
 
     public static String saveStudentAnswers(Document doc, JSONArray answers,
@@ -992,7 +1024,7 @@ public class Utility {
         }
 
         if (pairValues.size() != answers.length())
-            return JSON_NOT_VALID_PARAMS;
+            return invalidAnswer(-1);
 
         int idx = -1;
         ArrayList<PairValue> stdAnswers = new ArrayList<>();
@@ -1031,7 +1063,7 @@ public class Utility {
                     PairValue pp = (PairValue) p.getValue();
 
                     if (s > (int) pp.getKey() || s < 0)
-                        return JSON_NOT_VALID_PARAMS;
+                        return invalidAnswer(idx);
 
                     stdAnsAfterFilter = new PairValue(
                             pp.getKey(),
@@ -1042,10 +1074,10 @@ public class Utility {
                 else if (type.equalsIgnoreCase(QuestionType.MULTI_SENTENCE.getName())) {
 
                     if (p.getValue().toString().length() != stdAns.length())
-                        return JSON_NOT_VALID_PARAMS;
+                        return invalidAnswer(idx);
 
                     if (!stdAns.matches("^[01_]+$"))
-                        return JSON_NOT_VALID_PARAMS;
+                        return invalidAnswer(idx);
 
                     stdAnsAfterFilter = stdAns.toCharArray();
                 } else
@@ -1055,7 +1087,7 @@ public class Utility {
             }
         } catch (Exception x) {
             System.out.println(x.getMessage());
-            return JSON_NOT_VALID_PARAMS;
+            return invalidAnswer(idx);
         }
 
         if (student != null)
@@ -1078,12 +1110,13 @@ public class Utility {
                         .getList("choices_counts", Integer.class);
 
         if (qNo != answers.length())
-            return JSON_NOT_VALID_PARAMS;
+            return invalidAnswer(-1);
 
         ArrayList<PairValue> stdAnswers = new ArrayList<>();
 
+        int idx = -1;
         try {
-            for (int idx = 0; idx < qNo; idx++) {
+            for (idx = 0; idx < qNo; idx++) {
 
                 int choicesCount =
                         (Integer) doc.getOrDefault("choices_count", choicesCounts.get(idx));
@@ -1100,13 +1133,13 @@ public class Utility {
                 int s = Integer.parseInt(stdAns);
 
                 if (s > choicesCount || s < 0)
-                    return JSON_NOT_VALID_PARAMS;
+                    return invalidAnswer(idx);
 
                 stdAnswers.add(new PairValue("test", new PairValue(choicesCount, s)));
             }
         } catch (Exception x) {
             System.out.println(x.getMessage());
-            return JSON_NOT_VALID_PARAMS;
+            return invalidAnswer(idx);
         }
 
         if (student != null)
@@ -1117,5 +1150,21 @@ public class Utility {
         db.replaceOne(doc.getObjectId("_id"), doc);
         return JSON_OK;
 
+    }
+
+    public static List<Object> fetchIds(JSONArray jsonArray) {
+        ArrayList<Object> ids = new ArrayList<>();
+        for (int i = 0; i < jsonArray.length(); i++) {
+            try {
+                String id = jsonArray.getString(i);
+                if (!ObjectId.isValid(id))
+                    continue;
+
+                ids.add(new ObjectId(id));
+            } catch (Exception ignore) {
+            }
+        }
+
+        return ids;
     }
 }

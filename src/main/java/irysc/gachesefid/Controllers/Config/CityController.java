@@ -1,15 +1,14 @@
 package irysc.gachesefid.Controllers.Config;
 
-import irysc.gachesefid.Utility.Utility;
-import org.bson.Document;
-import org.json.JSONArray;
-import org.json.JSONObject;
-
-import java.util.ArrayList;
-
 import static com.mongodb.client.model.Filters.eq;
 import static irysc.gachesefid.Main.GachesefidApplication.cityRepository;
 import static irysc.gachesefid.Main.GachesefidApplication.stateRepository;
+
+import irysc.gachesefid.Utility.Utility;
+import java.util.ArrayList;
+import org.bson.Document;
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 public class CityController {
 
@@ -18,7 +17,7 @@ public class CityController {
     public static String getAll() {
 
         if(cachedAll != null)
-            return Utility.generateSuccessMsg("data", cachedAll);
+            return Utility.generateSuccessMsg(cachedAll);
 
         JSONArray jsonArray = new JSONArray();
         ArrayList<Document> docs = stateRepository.find(null, null);
@@ -47,7 +46,6 @@ public class CityController {
         }
 
         cachedAll = jsonArray;
-        return Utility.generateSuccessMsg("data", cachedAll);
+        return Utility.generateSuccessMsg(cachedAll);
     }
-
 }

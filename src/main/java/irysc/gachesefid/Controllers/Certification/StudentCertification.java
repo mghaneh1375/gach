@@ -1,22 +1,21 @@
 package irysc.gachesefid.Controllers.Certification;
 
-import com.mongodb.BasicDBObject;
-import irysc.gachesefid.Utility.PDF.PDFUtils;
-import irysc.gachesefid.Utility.Utility;
-import org.bson.Document;
-import org.bson.types.ObjectId;
-import org.json.JSONArray;
-import org.json.JSONObject;
-
-import java.io.File;
-import java.util.ArrayList;
-import java.util.List;
-
 import static com.mongodb.client.model.Filters.*;
 import static irysc.gachesefid.Main.GachesefidApplication.certificateRepository;
 import static irysc.gachesefid.Utility.StaticValues.*;
 import static irysc.gachesefid.Utility.Utility.generateSuccessMsg;
 import static irysc.gachesefid.Utility.Utility.getSolarDate;
+
+import com.mongodb.BasicDBObject;
+import irysc.gachesefid.Utility.PDF.PDFUtils;
+import irysc.gachesefid.Utility.Utility;
+import java.io.File;
+import java.util.ArrayList;
+import java.util.List;
+import org.bson.Document;
+import org.bson.types.ObjectId;
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 public class StudentCertification {
 
@@ -52,7 +51,7 @@ public class StudentCertification {
             );
         }
 
-        return generateSuccessMsg("data", jsonArray);
+        return generateSuccessMsg(jsonArray);
     }
 
     public static String verifyCert(ObjectId certId, ObjectId id) {

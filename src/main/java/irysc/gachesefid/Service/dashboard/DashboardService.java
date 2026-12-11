@@ -135,7 +135,7 @@ public class DashboardService {
                             ))
                     )
                     .questionsCount(questionRepository.count(exists("_id")))
-                    .openQuizzesCount(openQuizRepository.count(exists("_id")))
+                    .openQuizzesCount(openQuizRepository.countMetadata(exists("_id")))
                     .videosCount(videoRepository.count(exists("_id")))
                     .contentsCount(contentRepository.count(exists("_id")))
 //                    .regularQuizzesCount()

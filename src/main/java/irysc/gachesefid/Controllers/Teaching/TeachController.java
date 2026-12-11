@@ -1,5 +1,13 @@
 package irysc.gachesefid.Controllers.Teaching;
 
+import static com.mongodb.client.model.Filters.*;
+import static com.mongodb.client.model.Updates.set;
+import static irysc.gachesefid.Controllers.Teaching.Utility.*;
+import static irysc.gachesefid.Main.GachesefidApplication.*;
+import static irysc.gachesefid.Utility.SkyRoomUtils.*;
+import static irysc.gachesefid.Utility.StaticValues.*;
+import static irysc.gachesefid.Utility.Utility.*;
+
 import com.mongodb.BasicDBObject;
 import com.mongodb.client.model.UpdateOneModel;
 import com.mongodb.client.model.WriteModel;
@@ -8,22 +16,13 @@ import irysc.gachesefid.Controllers.Point.PointController;
 import irysc.gachesefid.Models.*;
 import irysc.gachesefid.Utility.Utility;
 import irysc.gachesefid.Validator.EnumValidatorImp;
+import java.util.*;
+import java.util.stream.Collectors;
 import org.bson.Document;
 import org.bson.conversions.Bson;
 import org.bson.types.ObjectId;
 import org.json.JSONArray;
 import org.json.JSONObject;
-
-import java.util.*;
-import java.util.stream.Collectors;
-
-import static com.mongodb.client.model.Filters.*;
-import static com.mongodb.client.model.Updates.set;
-import static irysc.gachesefid.Controllers.Teaching.Utility.*;
-import static irysc.gachesefid.Main.GachesefidApplication.*;
-import static irysc.gachesefid.Utility.SkyRoomUtils.*;
-import static irysc.gachesefid.Utility.StaticValues.*;
-import static irysc.gachesefid.Utility.Utility.*;
 
 public class TeachController {
 
@@ -50,15 +49,15 @@ public class TeachController {
             return JSON_NOT_VALID_ID;
 
         if (user.containsKey("irysc_teach_percent"))
-            return generateSuccessMsg("data",
-                    new JSONObject()
+            return generateSuccessMsg(
+            new JSONObject()
                             .put("iryscTeachPercent", user.get("irysc_teach_percent"))
                             .put("iryscAdvicePercent", user.get("irysc_advice_percent"))
             );
 
         Document config = getConfig();
-        return generateSuccessMsg("data",
-                new JSONObject()
+        return generateSuccessMsg(
+            new JSONObject()
                         .put("iryscTeachPercent", config.get("irysc_teach_percent"))
                         .put("iryscAdvicePercent", config.get("irysc_advice_percent"))
         );
@@ -156,7 +155,7 @@ public class TeachController {
             );
         }
 
-        return generateSuccessMsg("data", jsonArray);
+        return generateSuccessMsg(jsonArray);
     }
 
     public static String setTeachReportAsSeen(ObjectId id) {
@@ -178,7 +177,7 @@ public class TeachController {
                         )
                 );
 
-        return generateSuccessMsg("data", jsonArray);
+        return generateSuccessMsg(jsonArray);
     }
 
     public static String getTransactions(
@@ -266,7 +265,7 @@ public class TeachController {
                 .put("totalPrice", totalPrice)
                 .put("totalSettled", totalSettled);
 
-        return generateSuccessMsg("data", result);
+        return generateSuccessMsg(result);
     }
 
     // ######################## ADVISOR SECTION ######################
@@ -341,9 +340,7 @@ public class TeachController {
             userRepository.updateOne(userId, set("teach", true));
         }
 
-        return generateSuccessMsg("data",
-                convertScheduleToJSONDigestForTeacher(newDoc, false, null, false)
-        );
+        return generateSuccessMsg(convertScheduleToJSONDigestForTeacher(newDoc, false, null, false));
     }
 
     private static String validatePackageDates(JSONObject jsonObject) {
@@ -433,9 +430,7 @@ public class TeachController {
             userRepository.updateOne(userId, set("teach", true));
         }
 
-        return generateSuccessMsg("data",
-                convertScheduleToJSONDigestForTeacher(newDoc, false, null, false)
-        );
+        return generateSuccessMsg(convertScheduleToJSONDigestForTeacher(newDoc, false, null, false));
     }
 
     public static String updatePackage(
@@ -476,9 +471,7 @@ public class TeachController {
         }
 
         teachScheduleRepository.replaceOneWithoutClearCache(id, teachPackage);
-        return generateSuccessMsg("data",
-                convertScheduleToJSONDigestForTeacher(teachPackage, false, null, false)
-        );
+        return generateSuccessMsg(convertScheduleToJSONDigestForTeacher(teachPackage, false, null, false));
     }
 
     public static String copySchedule(
@@ -540,9 +533,7 @@ public class TeachController {
         }
 
         teachScheduleRepository.insertOne(newDoc);
-        return generateSuccessMsg("data",
-                convertScheduleToJSONDigestForTeacher(newDoc, false, null, false)
-        );
+        return generateSuccessMsg(convertScheduleToJSONDigestForTeacher(newDoc, false, null, false));
     }
 
     public static String updateSchedule(ObjectId userId, ObjectId scheduleId, JSONObject jsonObject) {
@@ -608,9 +599,7 @@ public class TeachController {
 
         teachScheduleRepository.replaceOneWithoutClearCache(scheduleId, schedule);
 
-        return generateSuccessMsg("data",
-                convertScheduleToJSONDigestForTeacher(schedule, false, null, false)
-        );
+        return generateSuccessMsg(convertScheduleToJSONDigestForTeacher(schedule, false, null, false));
     }
 
     public static String removeSchedule(ObjectId userId, ObjectId scheduleId) {
@@ -707,7 +696,7 @@ public class TeachController {
                     .append("advisor_sky_id", teacherSkyRoomId);
 
             advisorMeetingRepository.insertOne(document);
-            return generateSuccessMsg("data", url);
+            return generateSuccessMsg(url);
         } catch (Exception x) {
             return generateErr(x.getMessage());
         }
@@ -841,9 +830,9 @@ public class TeachController {
         for (Document schedule : schedules) {
             for (Document request : schedule.getList("requests", Document.class)) {
 
-                if (statusMode != null &&
-                        (
-                                !statusMode.equalsIgnoreCase("answered") &&
+                if (
+                    (statusMode != null &&
+                        !statusMode.equalsIgnoreCase("answered") &&
                                         !request.getString("status").equalsIgnoreCase(statusMode)
                         ) ||
                         (
@@ -936,7 +925,7 @@ public class TeachController {
             jsonArray.put(scheduleJSON);
         }
 
-        return generateSuccessMsg("data", jsonArray);
+        return generateSuccessMsg(jsonArray);
     }
 
     public static String getSchedules(
@@ -1057,7 +1046,7 @@ public class TeachController {
             ));
         }
 
-        return generateSuccessMsg("data", jsonArray);
+        return generateSuccessMsg(jsonArray);
     }
 
     public static String getSchedule(ObjectId userId, ObjectId scheduleId) {
@@ -1072,7 +1061,7 @@ public class TeachController {
         JSONObject jsonObject = convertScheduleToJSONDigestForTeacher(schedule, false, null, true);
         jsonObject.put("description", schedule.getOrDefault("description", ""));
 
-        return generateSuccessMsg("data", jsonObject);
+        return generateSuccessMsg(jsonObject);
     }
 
     public static String getScheduleStudents(ObjectId userId, ObjectId scheduleId) {
@@ -1085,7 +1074,7 @@ public class TeachController {
             return JSON_NOT_ACCESS;
 
         if (!schedule.containsKey("students"))
-            return generateSuccessMsg("data", new JSONArray());
+            return generateSuccessMsg(new JSONArray());
 
         List<Object> usersId = new ArrayList<>();
 
@@ -1116,7 +1105,8 @@ public class TeachController {
                     });
         }
 
-        return generateSuccessMsg("data", new JSONObject()
+        return generateSuccessMsg(
+            new JSONObject()
                 .put("students", students)
                 .put("canRate", schedule.containsKey("start_at")
                         ? schedule.getLong("start_at") <= System.currentTimeMillis()
@@ -1338,7 +1328,7 @@ public class TeachController {
             }
         }
 
-        return generateSuccessMsg("data", result);
+        return generateSuccessMsg(result);
     }
 
     public static String settlementRequest(ObjectId userId) {
@@ -1422,7 +1412,7 @@ public class TeachController {
                     .put("paidAt", request.containsKey("paid_at") ? getSolarDate(request.getLong("paid_at")) : ""));
         }
 
-        return generateSuccessMsg("data", jsonArray);
+        return generateSuccessMsg(jsonArray);
     }
 
     private static void rateToStudent(
@@ -1465,7 +1455,7 @@ public class TeachController {
                     stdRate.getObjectId("_id"), stdRate
             );
 
-        double newRate = Math.round(oldTotalRate / rateCount * 100.0) / 100.0;
+        double newRate = Math.round((oldTotalRate / rateCount) * 100.0) / 100.0;
         student.put("teach_rate", newRate);
         student.put("teach_rate_count", rateCount);
 

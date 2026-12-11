@@ -1,23 +1,22 @@
 package irysc.gachesefid.Controllers.Finance;
 
-import irysc.gachesefid.Models.SettledStatus;
-import irysc.gachesefid.Validator.EnumValidatorImp;
-import org.bson.Document;
-import org.bson.conversions.Bson;
-import org.bson.types.ObjectId;
-import org.json.JSONArray;
-import org.json.JSONObject;
-
-import java.util.ArrayList;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Set;
-
 import static com.mongodb.client.model.Filters.*;
 import static com.mongodb.client.model.Updates.set;
 import static irysc.gachesefid.Main.GachesefidApplication.*;
 import static irysc.gachesefid.Utility.StaticValues.*;
 import static irysc.gachesefid.Utility.Utility.*;
+
+import irysc.gachesefid.Models.SettledStatus;
+import irysc.gachesefid.Validator.EnumValidatorImp;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import org.bson.Document;
+import org.bson.conversions.Bson;
+import org.bson.types.ObjectId;
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 public class AdminSettlementController {
 
@@ -122,7 +121,7 @@ public class AdminSettlementController {
                     .put("paidAt", request.containsKey("paid_at") ? getSolarDate(request.getLong("paid_at")) : ""));
         }
 
-        return generateSuccessMsg("data", jsonArray);
+        return generateSuccessMsg(jsonArray);
     }
 
     public static String createSettlementRequest(

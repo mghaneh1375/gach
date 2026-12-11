@@ -4,10 +4,11 @@ import com.mongodb.client.AggregateIterable;
 import com.mongodb.client.model.Sorts;
 import irysc.gachesefid.Controllers.Badge.BadgeController;
 import irysc.gachesefid.Controllers.Point.PointController;
-import irysc.gachesefid.Kavenegar.utils.PairValue;
 import irysc.gachesefid.Models.Action;
 import irysc.gachesefid.Models.CommentSection;
-import irysc.gachesefid.Utility.StaticValues;
+import irysc.gachesefid.Service.psychology.PsychologyService;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
 import irysc.gachesefid.Utility.Utility;
 import irysc.gachesefid.Validator.EnumValidatorImp;
 import org.bson.Document;
@@ -17,6 +18,9 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -31,13 +35,17 @@ import static irysc.gachesefid.Main.GachesefidApplication.*;
 import static irysc.gachesefid.Utility.StaticValues.*;
 import static irysc.gachesefid.Utility.Utility.*;
 
+@Service
+@RequiredArgsConstructor
 public class CommentController {
+
+    private final PsychologyService psychologyService;
 
     private static final Integer MAX_COMMENT_PER_USER = 5;
     private static final Integer PAGE_SIZE = 10;
     private static final Integer ADMIN_PAGE_SIZE = 20;
 
-    public static String writeComment(
+    public String writeComment(
             ObjectId userId, ObjectId refId,
             String section, String comment
     ) {
@@ -75,6 +83,10 @@ public class CommentController {
             )
                 return JSON_NOT_ACCESS;
             sectionFa = "دوره آموزشی";
+        } else if (section.equalsIgnoreCase(CommentSection.PSYCHOLOGY.getName())) {
+            Document exam = psychologyService.examForReference(refId);
+            if (exam == null || !psychologyService.eligible(exam.getString("code"), userId)) return JSON_NOT_ACCESS;
+            sectionFa = "آزمون روان‌شناسی";
         }
 
         if (commentRepository.count(and(
@@ -130,6 +142,9 @@ public class CommentController {
 
         String sectionFa;
         switch (comment.getString("section")) {
+            case "PSYCHOLOGY":
+                sectionFa = "آزمون‌های روان‌شناسی";
+                break;
             case "ADVISOR":
                 sectionFa = "مشاوره";
                 break;
@@ -236,10 +251,10 @@ public class CommentController {
 
         List<Document> users = null;
         List<Document> contents = null;
+        CommentRefs p = isForAdmin ? findRefs(comments) : new CommentRefs(null, null, Collections.emptyMap());
         if (isForAdmin) {
-            PairValue p = findRefs(comments);
-            users = (List<Document>) p.getKey();
-            contents = (List<Document>) p.getValue();
+            users = p.users;
+            contents = p.contents;
         }
 
         for (Document doc : comments) {
@@ -270,6 +285,10 @@ public class CommentController {
                         ).findFirst().ifPresent(content ->
                                 jsonObject.put("ref", content.getString("title"))
                         );
+                    else if (CommentSection.PSYCHOLOGY.getName().equalsIgnoreCase(doc.getString("section"))) {
+                        Document exam = p.psychology.get(doc.getObjectId("ref_id"));
+                        if (exam != null) jsonObject.put("ref", exam.getString("title"));
+                    }
                 }
 
                 jsonArray.put(jsonObject);
@@ -283,7 +302,7 @@ public class CommentController {
         if (!isForAdmin)
             jsonObject.put("hasNextPage", commentRepository.count(filters.size() == 0 ? null : and(filters)) > pageIndex * PAGE_SIZE);
 
-        return generateSuccessMsg("data", jsonObject);
+        return generateSuccessMsg(jsonObject);
     }
 
     public static String getTopComments(String section) {
@@ -310,9 +329,9 @@ public class CommentController {
         for (Document doc : docs)
             comments.add(doc);
 
-        PairValue p = findRefs(comments);
-        List<Document> users = (List<Document>) p.getKey();
-        List<Document> contents = (List<Document>) p.getValue();
+        CommentRefs p = findRefs(comments);
+        List<Document> users = p.users;
+        List<Document> contents = p.contents;
 
         for (Document doc : comments) {
             try {
@@ -336,13 +355,17 @@ public class CommentController {
                     ).findFirst().ifPresent(content ->
                             jsonObject.put("ref", content.getString("title"))
                     );
+                else if (CommentSection.PSYCHOLOGY.getName().equalsIgnoreCase(doc.getString("section"))) {
+                    Document exam = p.psychology.get(doc.getObjectId("ref_id"));
+                    if (exam != null) jsonObject.put("ref", exam.getString("title"));
+                }
 
                 jsonArray.put(jsonObject);
             } catch (Exception ignore) {
             }
         }
 
-        return generateSuccessMsg("data", jsonArray);
+        return generateSuccessMsg(jsonArray);
     }
 
     public static String getCommentsCount(
@@ -384,10 +407,22 @@ public class CommentController {
                 .put("count", commentRepository.count(filters.size() == 0 ? null : and(filters)))
                 .put("perPage", ADMIN_PAGE_SIZE);
 
-        return generateSuccessMsg("data", jsonObject);
+        return generateSuccessMsg(jsonObject);
     }
 
-    private static PairValue findRefs(List<Document> comments) {
+    private static final class CommentRefs {
+
+        final List<Document> users, contents;
+        final Map<ObjectId, Document> psychology;
+
+        CommentRefs(List<Document> users, List<Document> contents, Map<ObjectId, Document> psychology) {
+            this.users = users;
+            this.contents = contents;
+            this.psychology = psychology;
+        }
+    }
+
+    private static CommentRefs findRefs(List<Document> comments) {
 
         Set<ObjectId> userIds = new HashSet<>();
         Set<ObjectId> contentIds = new HashSet<>();
@@ -410,7 +445,20 @@ public class CommentController {
         if (contentIds.size() > 0)
             contents = contentRepository.findByIds(new ArrayList<>(contentIds), false, JUST_TITLE);
 
-        return new PairValue(users, contents);
+        Map<ObjectId, Document> psychology = new HashMap<>();
+        Set<ObjectId> psychologyIds = comments
+            .stream()
+            .filter(doc -> CommentSection.PSYCHOLOGY.getName().equalsIgnoreCase(doc.getString("section")))
+            .map(doc -> doc.getObjectId("ref_id"))
+            .collect(Collectors.toSet());
+
+        if (!psychologyIds.isEmpty()) {
+            for (Document exam : psychologyExamRepository.find(in("_id", psychologyIds))) {
+                psychology.put(exam.getObjectId("_id"), exam);
+            }
+        }
+
+        return new CommentRefs(users, contents, psychology);
     }
 
     private static List<Document> findJustContentsRef(List<Document> comments) {
@@ -466,17 +514,17 @@ public class CommentController {
                 Sorts.descending("created_at")
         );
 
-        return generateSuccessMsg("data", returnCommentsJSONArr(comments));
+        return generateSuccessMsg(returnCommentsJSONArr(comments));
     }
 
     public static JSONArray returnCommentsJSONArr(
             List<Document> comments
     ) {
         JSONArray jsonArray = new JSONArray();
-        PairValue p = findRefs(comments);
+        CommentRefs p = findRefs(comments);
 
-        List<Document> users = (List<Document>) p.getKey();
-        List<Document> contents = (List<Document>) p.getValue();
+        List<Document> users = p.users;
+        List<Document> contents = p.contents;
 
         for (Document doc : comments) {
             try {
@@ -502,6 +550,10 @@ public class CommentController {
                     ).findFirst().ifPresent(content ->
                             jsonObject.put("ref", content.getString("title"))
                     );
+                else if (CommentSection.PSYCHOLOGY.getName().equalsIgnoreCase(doc.getString("section"))) {
+                    Document exam = p.psychology.get(doc.getObjectId("ref_id"));
+                    if (exam != null) jsonObject.put("ref", exam.getString("title"));
+                }
 
                 jsonArray.put(jsonObject);
             } catch (Exception ignore) {
@@ -565,7 +617,7 @@ public class CommentController {
             jsonArray.put(jsonObject);
         });
 
-        return generateSuccessMsg("data", jsonArray);
+        return generateSuccessMsg(jsonArray);
     }
 
     public static String toggleCommentMarkedStatus(
@@ -651,6 +703,6 @@ public class CommentController {
             jsonArray.put(jsonObject);
         });
 
-        return generateSuccessMsg("data", jsonArray);
+        return generateSuccessMsg(jsonArray);
     }
 }

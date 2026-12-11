@@ -1,5 +1,13 @@
 package irysc.gachesefid.Controllers.Question;
 
+import static com.mongodb.client.model.Filters.*;
+import static com.mongodb.client.model.Updates.set;
+import static irysc.gachesefid.Main.GachesefidApplication.*;
+import static irysc.gachesefid.Utility.Excel.getCellValue;
+import static irysc.gachesefid.Utility.FileUtils.checkImageFile;
+import static irysc.gachesefid.Utility.StaticValues.*;
+import static irysc.gachesefid.Utility.Utility.*;
+
 import com.google.common.base.CaseFormat;
 import com.mongodb.BasicDBObject;
 import com.mongodb.client.model.Sorts;
@@ -14,6 +22,9 @@ import irysc.gachesefid.Utility.Excel;
 import irysc.gachesefid.Utility.FileUtils;
 import irysc.gachesefid.Validator.EnumValidatorImp;
 import irysc.gachesefid.Validator.ObjectIdValidator;
+import java.io.ByteArrayInputStream;
+import java.util.*;
+import java.util.regex.Pattern;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.Row;
 import org.bson.Document;
@@ -22,18 +33,6 @@ import org.bson.types.ObjectId;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import org.springframework.web.multipart.MultipartFile;
-
-import java.io.ByteArrayInputStream;
-import java.util.*;
-import java.util.regex.Pattern;
-
-import static com.mongodb.client.model.Filters.*;
-import static com.mongodb.client.model.Updates.set;
-import static irysc.gachesefid.Main.GachesefidApplication.*;
-import static irysc.gachesefid.Utility.Excel.getCellValue;
-import static irysc.gachesefid.Utility.FileUtils.checkImageFile;
-import static irysc.gachesefid.Utility.StaticValues.*;
-import static irysc.gachesefid.Utility.Utility.*;
 
 public class QuestionController extends Utilities {
 
@@ -927,9 +926,7 @@ public class QuestionController extends Utilities {
                 false, true, true
         );
 
-        return generateSuccessMsg(
-                "data", jsonArray
-        );
+        return generateSuccessMsg(jsonArray);
     }
 
     public static String getEscapeQuizQuestions(String organizationCode) {
@@ -939,7 +936,7 @@ public class QuestionController extends Utilities {
                 null
         );
 
-        return generateSuccessMsg("data", convertEscapeQuestionsList(
+        return generateSuccessMsg(convertEscapeQuestionsList(
                 questions, true, true, true
         ));
     }
@@ -972,14 +969,14 @@ public class QuestionController extends Utilities {
             );
 
             if (question == null)
-                return generateSuccessMsg("data", new JSONArray());
+                return generateSuccessMsg(new JSONArray());
 
             Document doc = subjectRepository.findById(
                     question.getObjectId("subject_id")
             );
 
             if (doc == null)
-                return generateSuccessMsg("data", new JSONArray());
+                return generateSuccessMsg(new JSONArray());
 
             docs = new ArrayList<>();
             docs.add(doc);
@@ -1067,7 +1064,7 @@ public class QuestionController extends Utilities {
             jsonArray.put(jsonObject);
         }
 
-        return generateSuccessMsg("data", jsonArray);
+        return generateSuccessMsg(jsonArray);
     }
 
     public static ByteArrayInputStream getQuestionTagsExcel() {
@@ -1092,7 +1089,7 @@ public class QuestionController extends Utilities {
             );
         }
 
-        return generateSuccessMsg("data", jsonArray);
+        return generateSuccessMsg(jsonArray);
     }
 
     public static String getAllFlags() {
@@ -1237,7 +1234,7 @@ public class QuestionController extends Utilities {
 //            );
 //        }
 
-        return generateSuccessMsg("data", jsonArray);
+        return generateSuccessMsg(jsonArray);
     }
 
     public static String checkAvailableQuestions(

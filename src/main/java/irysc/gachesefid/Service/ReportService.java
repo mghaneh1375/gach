@@ -31,14 +31,14 @@ public class ReportService {
                         filterDto.getSection() == null
                                 || filterDto.getSection().equals(BuySection.OPEN_QUIZ_EXAM)
                                 || filterDto.getSection().equals(BuySection.ALL)
-                                ? openQuizRepository.individualRegistrations(filterDto.getFrom(), filterDto.getTo(), "students", OpenQuizBuyerInfoDto.class)
+                                ? openQuizRepository.purchasesReport(filterDto.getFrom(), filterDto.getTo(), OpenQuizBuyerInfoDto.class)
                                 : null
                 )
                 .regularQuizBuyersInfoDto(
                         filterDto.getSection() == null
                                 || filterDto.getSection().equals(BuySection.IRYSC_EXAM)
                                 || filterDto.getSection().equals(BuySection.ALL)
-                                ? iryscQuizRepository.individualRegistrations(filterDto.getFrom(), filterDto.getTo(), "students", RegularQuizBuyerInfoDto.class)
+                                ? iryscQuizRepository.purchasesReport(filterDto.getFrom(), filterDto.getTo(), RegularQuizBuyerInfoDto.class)
                                 : null
                 )
                 .customQuizBuyersInfoDto(

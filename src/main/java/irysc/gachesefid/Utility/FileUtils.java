@@ -21,8 +21,6 @@ import static irysc.gachesefid.Utility.StaticValues.DEV_MODE;
 
 public class FileUtils {
 
-    public final static String baseDir_dev = "./src/main/";
-
     public static String uploadDir;
 
     public final static String limboDir = "/var/www/gach_static_files/assets/limbo" + File.separator;

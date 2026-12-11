@@ -1,25 +1,24 @@
 package irysc.gachesefid.Controllers.Certification;
 
+import static com.mongodb.client.model.Filters.*;
+import static com.mongodb.client.model.Updates.set;
+import static irysc.gachesefid.Main.GachesefidApplication.certificateRepository;
+import static irysc.gachesefid.Utility.StaticValues.*;
+import static irysc.gachesefid.Utility.Utility.*;
+
 import irysc.gachesefid.DB.CertificateRepository;
 import irysc.gachesefid.Exception.InvalidFieldsException;
 import irysc.gachesefid.Utility.Excel;
 import irysc.gachesefid.Utility.FileUtils;
 import irysc.gachesefid.Utility.Utility;
+import java.util.ArrayList;
+import java.util.List;
 import org.apache.poi.ss.usermodel.Row;
 import org.bson.Document;
 import org.bson.types.ObjectId;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import org.springframework.web.multipart.MultipartFile;
-
-import java.util.ArrayList;
-import java.util.List;
-
-import static com.mongodb.client.model.Filters.*;
-import static com.mongodb.client.model.Updates.set;
-import static irysc.gachesefid.Main.GachesefidApplication.certificateRepository;
-import static irysc.gachesefid.Utility.StaticValues.*;
-import static irysc.gachesefid.Utility.Utility.*;
 
 public class AdminCertification {
 
@@ -37,7 +36,7 @@ public class AdminCertification {
             all.put(jsonObject1);
         }
 
-        return generateSuccessMsg("data", all);
+        return generateSuccessMsg(all);
     }
 
     public static String store(JSONObject jsonObject) {
@@ -74,7 +73,8 @@ public class AdminCertification {
         if (d == null)
             return JSON_NOT_VALID_ID;
 
-        return generateSuccessMsg("data", new JSONObject()
+        return generateSuccessMsg(
+            new JSONObject()
                 .put("issueAt", Utility.getSolarDate(d.getLong("created_at")))
                 .put("NID", d.get("NID"))
                 .put("certId", cert.getObjectId("_id").toString())
@@ -424,7 +424,7 @@ public class AdminCertification {
             );
         }
 
-        return generateSuccessMsg("data", jsonArray);
+        return generateSuccessMsg(jsonArray);
     }
 
     public static String get(ObjectId certificateId) {
@@ -483,7 +483,7 @@ public class AdminCertification {
         } else
             jsonObject.put("params", new ArrayList<>());
 
-        return generateSuccessMsg("data", jsonObject);
+        return generateSuccessMsg(jsonObject);
     }
 
     public static String remove(JSONArray jsonArray) {

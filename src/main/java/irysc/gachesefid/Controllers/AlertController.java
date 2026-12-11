@@ -1,19 +1,18 @@
 package irysc.gachesefid.Controllers;
 
+import static com.mongodb.client.model.Filters.*;
+import static irysc.gachesefid.Main.GachesefidApplication.*;
+import static irysc.gachesefid.Utility.StaticValues.ONE_DAY_MIL_SEC;
+
 import irysc.gachesefid.Exception.InvalidFieldsException;
 import irysc.gachesefid.Models.GiftTarget;
 import irysc.gachesefid.Utility.Utility;
+import java.util.ArrayList;
+import java.util.List;
 import org.bson.Document;
 import org.bson.types.ObjectId;
 import org.json.JSONArray;
 import org.json.JSONObject;
-
-import java.util.ArrayList;
-import java.util.List;
-
-import static com.mongodb.client.model.Filters.*;
-import static irysc.gachesefid.Main.GachesefidApplication.*;
-import static irysc.gachesefid.Utility.StaticValues.ONE_DAY_MIL_SEC;
 
 public class AlertController {
 
@@ -28,7 +27,7 @@ public class AlertController {
                 );
         }
 
-        return Utility.generateSuccessMsg("data", jsonArray);
+        return Utility.generateSuccessMsg(jsonArray);
     }
 
     private static ObjectId getGifts(ObjectId userId) throws InvalidFieldsException {
@@ -87,10 +86,7 @@ public class AlertController {
                         continue;
                 }
                 else if(itr.getString("target").equalsIgnoreCase(GiftTarget.QUIZ.getName())) {
-                    if(!iryscQuizRepository.exist(and(
-                            eq("_id", itr.getObjectId("ref_id")),
-                            in("students._id", userId)
-                    )))
+                    if(!iryscQuizRepository.isEnrolled(itr.getObjectId("ref_id"), userId))
                         continue;
                 }
             }
@@ -102,9 +98,7 @@ public class AlertController {
                         continue;
                 }
                 else if(itr.getString("target").equalsIgnoreCase(GiftTarget.ALL_QUIZ.getName())) {
-                    if(!iryscQuizRepository.exist(
-                            in("students._id", userId)
-                    ))
+                    if(!iryscQuizRepository.hasEnrollments(userId))
                         continue;
                 }
             }
@@ -131,7 +125,7 @@ public class AlertController {
         } catch (InvalidFieldsException ignore) {}
 
         if(!user.containsKey("events"))
-            return Utility.generateSuccessMsg("data", data.put("events", new JSONArray()));
+            return Utility.generateSuccessMsg(data.put("events", new JSONArray()));
 
         List<Document> events = user.getList("events", Document.class);
         JSONArray jsonArray = new JSONArray();
@@ -154,6 +148,6 @@ public class AlertController {
             }
         }
 
-        return Utility.generateSuccessMsg("data", data.put("events", jsonArray));
+        return Utility.generateSuccessMsg(data.put("events", jsonArray));
     }
 }

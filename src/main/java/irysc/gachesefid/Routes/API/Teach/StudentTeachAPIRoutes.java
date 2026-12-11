@@ -1,5 +1,10 @@
 package irysc.gachesefid.Routes.API.Teach;
 
+import static com.mongodb.client.model.Filters.*;
+import static irysc.gachesefid.Main.GachesefidApplication.userRepository;
+import static irysc.gachesefid.Utility.Utility.convertPersian;
+import static irysc.gachesefid.Utility.Utility.generateSuccessMsg;
+
 import irysc.gachesefid.Controllers.Teaching.StudentTeachController;
 import irysc.gachesefid.Controllers.Teaching.TeachTagReportController;
 import irysc.gachesefid.Exception.NotActivateAccountException;
@@ -8,21 +13,15 @@ import irysc.gachesefid.Models.TeachReportTagMode;
 import irysc.gachesefid.Routes.Router;
 import irysc.gachesefid.Validator.ObjectIdConstraint;
 import irysc.gachesefid.Validator.StrongJSONConstraint;
+import javax.servlet.http.HttpServletRequest;
+import javax.validation.constraints.Max;
+import javax.validation.constraints.Min;
 import org.bson.Document;
 import org.bson.types.ObjectId;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
-
-import javax.servlet.http.HttpServletRequest;
-import javax.validation.constraints.Max;
-import javax.validation.constraints.Min;
-
-import static com.mongodb.client.model.Filters.*;
-import static irysc.gachesefid.Main.GachesefidApplication.userRepository;
-import static irysc.gachesefid.Utility.Utility.convertPersian;
-import static irysc.gachesefid.Utility.Utility.generateSuccessMsg;
 
 @RestController
 @RequestMapping(path = "/teach/student/")
@@ -210,7 +209,8 @@ public class StudentTeachAPIRoutes extends Router {
     @GetMapping(value = "getDistinctTags")
     @ResponseBody
     public String getDistinctTags() {
-        return generateSuccessMsg("data", userRepository.distinctTagsWithFilter(
+        return generateSuccessMsg(
+            userRepository.distinctTagsWithFilter(
                 and(
                         eq("accesses", "advisor"),
                         exists("teach_tags")

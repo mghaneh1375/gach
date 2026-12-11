@@ -24,6 +24,9 @@ target/
 /nbproject/private/
 /nbbuild/
 /dist/
+/artifacts/
+/tools/
+/migrations/
 /nbdist/
 /.nb-gradle/
 build/
@@ -35,3 +38,10 @@ build/
 
 ### VS Code ###
 .vscode/
+
+!/migrations/
+/migrations/*
+!/migrations/exams/
+/src/main/java/irysc/gachesefid/a.http
+/src/main/resources/questions.zip
+/test.http

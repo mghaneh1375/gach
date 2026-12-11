@@ -1,5 +1,13 @@
 package irysc.gachesefid.Controllers.Teaching;
 
+import static com.mongodb.client.model.Filters.*;
+import static com.mongodb.client.model.Updates.set;
+import static irysc.gachesefid.Controllers.Finance.PayPing.goToPayment;
+import static irysc.gachesefid.Controllers.Teaching.Utility.*;
+import static irysc.gachesefid.Main.GachesefidApplication.*;
+import static irysc.gachesefid.Utility.StaticValues.*;
+import static irysc.gachesefid.Utility.Utility.*;
+
 import com.mongodb.BasicDBObject;
 import irysc.gachesefid.Controllers.Badge.BadgeController;
 import irysc.gachesefid.Controllers.Point.PointController;
@@ -8,22 +16,13 @@ import irysc.gachesefid.Kavenegar.utils.PairValue;
 import irysc.gachesefid.Models.*;
 import irysc.gachesefid.Utility.Utility;
 import irysc.gachesefid.Validator.EnumValidatorImp;
+import java.util.*;
+import java.util.stream.Collectors;
 import org.bson.Document;
 import org.bson.conversions.Bson;
 import org.bson.types.ObjectId;
 import org.json.JSONArray;
 import org.json.JSONObject;
-
-import java.util.*;
-import java.util.stream.Collectors;
-
-import static com.mongodb.client.model.Filters.*;
-import static com.mongodb.client.model.Updates.set;
-import static irysc.gachesefid.Controllers.Finance.PayPing.goToPayment;
-import static irysc.gachesefid.Controllers.Teaching.Utility.*;
-import static irysc.gachesefid.Main.GachesefidApplication.*;
-import static irysc.gachesefid.Utility.StaticValues.*;
-import static irysc.gachesefid.Utility.Utility.*;
 
 public class StudentTeachController {
 
@@ -80,7 +79,7 @@ public class StudentTeachController {
                     set("events", advisor.get("events"))
             );
 
-            return generateSuccessMsg("data", "pending");
+            return generateSuccessMsg("pending");
 
         } catch (Exception x) {
             return generateErr(x.getMessage());
@@ -270,7 +269,7 @@ public class StudentTeachController {
                 jsonArray.put(jsonObject);
             }
 
-            return generateSuccessMsg("data", jsonArray);
+            return generateSuccessMsg(jsonArray);
         } catch (InvalidFieldsException e) {
             return generateErr(e.getMessage());
         }
@@ -359,7 +358,7 @@ public class StudentTeachController {
             );
         }
 
-        return generateSuccessMsg("data", jsonArray);
+        return generateSuccessMsg(jsonArray);
     }
 
     public static String getSchedules(ObjectId teacherId) {
@@ -389,7 +388,7 @@ public class StudentTeachController {
                         publicConvertScheduleToJSONDigest(schedule)
                 ));
 
-        return generateSuccessMsg("data", jsonArray);
+        return generateSuccessMsg(jsonArray);
     }
 
     public static String payForSchedule(
@@ -415,8 +414,7 @@ public class StudentTeachController {
 
             if (offDoc != null) {
                 offAmount +=
-                        offDoc.getString("type").equals(OffCodeTypes.PERCENT.getName()) ?
-                                shouldPayDouble * offDoc.getInteger("amount") / 100.0 :
+                        offDoc.getString("type").equals(OffCodeTypes.PERCENT.getName()) ? (shouldPayDouble * offDoc.getInteger("amount")) / 100.0 :
                                 offDoc.getInteger("amount");
 
                 shouldPayDouble = Math.max(price - offAmount, 0);
@@ -557,7 +555,7 @@ public class StudentTeachController {
                     teachRate.getObjectId("_id"), teachRate
             );
 
-        double newRate = Math.round(oldTotalRate / rateCount * 100.0) / 100.0;
+        double newRate = Math.round((oldTotalRate / rateCount) * 100.0) / 100.0;
         advisor.put("teach_rate", newRate);
         advisor.put("teach_rate_count", rateCount);
 
@@ -729,7 +727,8 @@ public class StudentTeachController {
         docs.forEach(jsonArray::put);
 
         if (isAllFiltersOff)
-            return generateSuccessMsg("data", new JSONObject()
+            return generateSuccessMsg(
+            new JSONObject()
                     .put("data", jsonArray)
                     .put("filters", new JSONObject()
                             .put("minAge", minAgeFilter)
@@ -737,7 +736,7 @@ public class StudentTeachController {
                     )
             );
 
-        return generateSuccessMsg("data", jsonArray);
+        return generateSuccessMsg(jsonArray);
     }
 
     public static String setMyTeachScheduleReportProblems(
@@ -837,7 +836,8 @@ public class StudentTeachController {
         );
 
         if (myTeachReport == null)
-            return generateSuccessMsg("data", new JSONObject()
+            return generateSuccessMsg(
+            new JSONObject()
                     .put("tags", new JSONArray())
                     .put("desc", "")
             );
@@ -854,8 +854,8 @@ public class StudentTeachController {
         for (Document tag : tags)
             jsonArray.put(tag.getString("label"));
 
-        return generateSuccessMsg("data",
-                new JSONObject()
+        return generateSuccessMsg(
+            new JSONObject()
                         .put("tags", jsonArray)
                         .put("desc", myTeachReport.getOrDefault("desc", ""))
         );
@@ -870,9 +870,9 @@ public class StudentTeachController {
         );
 
         if (myRate != null)
-            return generateSuccessMsg("data", myRate.getInteger("rate"));
+            return generateSuccessMsg(myRate.getInteger("rate"));
 
-        return generateSuccessMsg("data", 0);
+        return generateSuccessMsg(0);
     }
 
 }

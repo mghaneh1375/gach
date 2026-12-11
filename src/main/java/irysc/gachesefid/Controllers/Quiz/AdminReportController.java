@@ -1,16 +1,23 @@
 package irysc.gachesefid.Controllers.Quiz;
 
+import java.util.Map;
+import java.util.stream.Collectors;
+import java.util.Collections;
 import irysc.gachesefid.Controllers.Question.Utilities;
 import irysc.gachesefid.DB.Common;
-import irysc.gachesefid.DB.IRYSCQuizRepository;
-import irysc.gachesefid.DB.OpenQuizRepository;
+import irysc.gachesefid.DB.SeparatedQuizRepository;
+import irysc.gachesefid.Dto.Quiz.ExamReportResponses;
+import irysc.gachesefid.Dto.Quiz.ExamResponses;
+import irysc.gachesefid.entity.quiz.separated.ImmutableExamMetadata;
 import irysc.gachesefid.Exception.InvalidFieldsException;
 import irysc.gachesefid.Kavenegar.utils.PairValue;
+import irysc.gachesefid.Models.AllKindQuiz;
 import irysc.gachesefid.Models.KindQuiz;
 import irysc.gachesefid.Models.QuestionType;
 import irysc.gachesefid.Utility.Authorization;
 import irysc.gachesefid.Utility.Excel;
 import irysc.gachesefid.Utility.FileUtils;
+import irysc.gachesefid.entity.quiz.separated.*;
 import org.bson.Document;
 import org.bson.types.Binary;
 import org.bson.types.ObjectId;
@@ -19,11 +26,11 @@ import org.json.JSONObject;
 
 import java.io.ByteArrayInputStream;
 import java.io.File;
-import java.text.DecimalFormat;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
+import java.util.function.Function;
 
 import static com.mongodb.client.model.Filters.*;
 import static irysc.gachesefid.Controllers.Quiz.Utility.*;
@@ -93,10 +100,7 @@ public class AdminReportController {
         }
 
         data.put("student", new JSONObject().put("id", userId.toString()));
-        return generateSuccessMsg(
-                "data", data
-        );
-
+        return generateSuccessMsg(data);
     }
 
     public static void buildContentQuizTaraz(Document doc, Document std
@@ -235,89 +239,84 @@ public class AdminReportController {
         return returnCustomQuizStats(std, userId, doc.getString("title"));
     }
 
-    public static String getStudentStat(Common db, Object user,
-                                        ObjectId quizId, ObjectId studentId,
-                                        boolean userIsNotLogin) {
+    public static String getStudentStat(
+            SeparatedQuizRepository repository, boolean admin,
+            ObjectId quizId, ObjectId studentId, boolean anonymous
+    ) {
+        Document studentDoc = userRepository.findById(studentId);
+        if (studentDoc == null) return JSON_NOT_VALID_ID;
 
+        boolean irysc = repository.type() == AllKindQuiz.IRYSC;
+        if (anonymous && !irysc) return JSON_NOT_ACCESS;
+
+        ExamRecord record = repository.studentReport(quizId, studentId);
+        if (record == null) return JSON_NOT_VALID_ID;
+
+        ExamMetadata metadata = record.getMetadata();
+        if (!admin && !Boolean.TRUE.equals(metadata.getVisibility())) {
+            return JSON_NOT_ACCESS;
+        }
+
+        if (!admin && Boolean.FALSE.equals(metadata.getShowResultsAfterCorrection())) {
+            return generateErr("زمان رویت نتایج آزمون هنوز فرا نرسیده است.");
+        }
+
+        if (anonymous && !Boolean.TRUE.equals(metadata.getShowResultsAfterCorrectionNotLoginUsers())) {
+            return generateErr("برای رویت نتایج باید وارد سامانه شوید.");
+        }
+
+        if (record.getStudents().isEmpty()) return JSON_NOT_VALID_ID;
+
+        if (!irysc) {
+            Long start = record.getStudents().get(0).getAttempt().getStartAt();
+            if (start == null || ExamResponses.duration(metadata) - (System.currentTimeMillis() - start) / 1000 > 0)
+                return generateErr("هنوز زمان مشاهده نتایج فرا نرسیده است.");
+
+            ExamReportData report = record.getReport();
+            if (report.getLastBuildAt() == null || (report.getLastFinishedAt() != null && report.getLastBuildAt() < report.getLastFinishedAt())) {
+                String rebuilt = QuizController.createTaraz(repository, null, quizId);
+                if (new JSONObject(rebuilt).optString("status").equals("nok")) return rebuilt;
+                record = repository.studentReport(quizId, studentId);
+            }
+        }
+
+        ExamReportData report = record.getReport();
+        if (report.getGeneralStat() == null || report.getRankingList() == null) {
+            return generateErr("زمان رویت نتایج آزمون هنوز فرا نرسیده است.");
+        }
+
+        ExamRanking ranking = report.getRankingList().stream().filter(rank -> studentId.equals(rank.getUserId())).findFirst().orElse(null);
+        if (ranking == null) return JSON_NOT_UNKNOWN;
+
+        int total = iryscQuizRepository.countMetadata(and(in("_id", iryscQuizRepository.enrolledExams(studentId)), lt("start", System.currentTimeMillis())));
+        return generateSuccessMsg(ExamReportResponses.student(record.getMetadata(), record.getStudents().get(0).getResult(),
+                report.getGeneralStat(), ranking, studentDoc, getConfig(), total));
+    }
+
+    public static String getStudentStat(
+            ObjectId quizId, ObjectId studentId
+    ) {
         try {
-
             Document studentDoc = userRepository.findById(studentId);
-
             if (studentDoc == null)
                 return JSON_NOT_VALID_ID;
 
-            boolean isIRYSCQuiz = db instanceof IRYSCQuizRepository;
-
-            if (userIsNotLogin && !isIRYSCQuiz)
-                return JSON_NOT_ACCESS;
-
-            Document quiz = isIRYSCQuiz ?
-                    hasPublicAccess(db, user, quizId) :
-                    hasProtectedAccess(db, user == null ? null : (ObjectId) user, quizId);
-
-            if (user != null &&
-                    !(boolean) quiz.getOrDefault("show_results_after_correction", true))
-                return generateErr("زمان رویت نتایج آزمون هنوز فرا نرسیده است.");
-
-            if (userIsNotLogin &&
-                    !(boolean) quiz.getOrDefault("show_results_after_correction_not_login_users", false))
-                return generateErr("برای رویت نتایج باید وارد سامانه شوید.");
-
+            Document quiz = hasProtectedAccess(schoolQuizRepository, null, quizId);
             List<Document> students = quiz.getList("students", Document.class);
-
             Document student = searchInDocumentsKeyVal(
                     students, "_id", studentId
             );
-
             if (student == null)
                 return JSON_NOT_VALID_ID;
 
             long curr = System.currentTimeMillis();
-
-            if (db instanceof OpenQuizRepository) {
-
-                Document userDocInQuiz = searchInDocumentsKeyVal(
-                        students, "_id", studentId
-                );
-
-                if (userDocInQuiz == null)
-                    return JSON_NOT_ACCESS;
-
-                int neededTime = new RegularQuizController().calcLen(quiz);
-                long startAt = userDocInQuiz.getLong("start_at");
-
-                int reminder = neededTime -
-                        (int) ((curr - startAt) / 1000);
-
-                if (reminder > 0)
-                    return generateErr("هنوز زمان مشاهده نتایج فرا نرسیده است.");
-
-                if (quiz.getLong("last_build_at") == null ||
-                        quiz.getLong("last_build_at") < quiz.getLong("last_finished_at")
-                ) {
-                    new RegularQuizController.Taraz(quiz, openQuizRepository);
-                    openQuizRepository.clearFromCache(quiz.getObjectId("_id"));
-                    quiz = openQuizRepository.findById(quizId);
-
-                    students = quiz.getList("students", Document.class);
-
-                    student = searchInDocumentsKeyVal(
-                            students, "_id", studentId
-                    );
-
-                }
-            }
-
             Document config = getConfig();
-
             if (
                     !quiz.containsKey("general_stat") ||
                             !quiz.containsKey("ranking_list")
-//                            ||
-//                            !quiz.getString("report_status").equalsIgnoreCase("ready")
-            )
+            ) {
                 return generateErr("زمان رویت نتایج آزمون هنوز فرا نرسیده است.");
-
+            }
 
             Document studentGeneralStat = searchInDocumentsKeyVal(
                     quiz.getList("ranking_list", Document.class),
@@ -327,174 +326,34 @@ public class AdminReportController {
             if (studentGeneralStat == null)
                 return JSON_NOT_UNKNOWN;
 
-            DecimalFormat df_obj = new DecimalFormat("#.##");
-
-            JSONObject data = new JSONObject();
-            JSONArray lessons = new JSONArray();
-
-            Document generalStats = quiz.get("general_stat", Document.class);
-
-            List<Document> subjectsGeneralStats = generalStats.getList("subjects", Document.class);
-            List<Document> lessonsGeneralStats = generalStats.getList("lessons", Document.class);
-
-            int totalCorrect = 0;
-            boolean isTashrihi = quiz.getOrDefault("mode", "").toString().equalsIgnoreCase(KindQuiz.TASHRIHI.getName());
-
-            for (Document doc : student.getList("lessons", Document.class)) {
-
-                Document generalStat = searchInDocumentsKeyVal(
-                        lessonsGeneralStats, "_id", doc.getObjectId("_id")
-                );
-
-                Object[] stats = isTashrihi ?
-                        QuizAbstract.decodeTashrihi(doc.get("stat", Binary.class).getData()) :
-                        QuizAbstract.decode(doc.get("stat", Binary.class).getData());
-
-                JSONObject jsonObject;
-
-                if (isTashrihi) {
-                    jsonObject = new JSONObject()
-                            .put("name", doc.getString("name"))
-                            .put("taraz", stats[0])
-                            .put("percent", stats[1])
-                            .put("countryRank", stats[2])
-                            .put("stateRank", stats[3])
-                            .put("cityRank", stats[4])
-                            .put("schoolRank", stats[5])
-                            .put("mark", stats[6])
-                            .put("totalMark", stats[7])
-                            .put("total", stats[8])
-                            .put("avg", df_obj.format(generalStat.getDouble("avg")))
-                            .put("max", df_obj.format(generalStat.getDouble("max")))
-                            .put("min", df_obj.format(generalStat.getDouble("min")));
-
-                } else {
-                    totalCorrect += (int) stats[2];
-
-                    jsonObject = new JSONObject()
-                            .put("name", doc.getString("name"))
-                            .put("taraz", stats[0])
-                            .put("whites", stats[1])
-                            .put("corrects", stats[2])
-                            .put("incorrects", stats[3])
-                            .put("total", (int) stats[1] + (int) stats[2] + (int) stats[3])
-                            .put("percent", stats[4])
-                            .put("countryRank", stats[5])
-                            .put("stateRank", stats[6])
-                            .put("cityRank", stats[7])
-                            .put("schoolRank", stats[8])
-                            .put("avg", df_obj.format(generalStat.get("avg")))
-                            .put("max", df_obj.format(generalStat.get("max")))
-                            .put("min", df_obj.format(generalStat.get("min")));
-                }
-
-                lessons.put(jsonObject);
-            }
-
-            JSONArray subjects = new JSONArray();
-            for (Document doc : student.getList("subjects", Document.class)) {
-
-                Document generalStat = searchInDocumentsKeyVal(
-                        subjectsGeneralStats, "_id", doc.getObjectId("_id")
-                );
-
-                Object[] stats = isTashrihi ?
-                        QuizAbstract.decodeTashrihi(doc.get("stat", Binary.class).getData()) :
-                        QuizAbstract.decode(doc.get("stat", Binary.class).getData());
-
-                JSONObject jsonObject;
-
-                if (isTashrihi) {
-                    jsonObject = new JSONObject()
-                            .put("name", doc.getString("name"))
-                            .put("taraz", stats[0])
-                            .put("percent", stats[1])
-                            .put("countryRank", stats[2])
-                            .put("stateRank", stats[3])
-                            .put("cityRank", stats[4])
-                            .put("schoolRank", stats[5])
-                            .put("mark", stats[6])
-                            .put("totalMark", stats[7])
-                            .put("total", stats[8])
-                            .put("avg", df_obj.format(generalStat.get("avg")))
-                            .put("max", df_obj.format(generalStat.get("max")))
-                            .put("min", df_obj.format(generalStat.get("min")));
-                } else {
-                    jsonObject = new JSONObject()
-                            .put("name", doc.getString("name"))
-                            .put("taraz", stats[0])
-                            .put("whites", stats[1])
-                            .put("corrects", stats[2])
-                            .put("incorrects", stats[3])
-                            .put("percent", stats[4])
-                            .put("countryRank", stats[5])
-                            .put("stateRank", stats[6])
-                            .put("cityRank", stats[7])
-                            .put("schoolRank", stats[8])
-                            .put("total", (int) stats[1] + (int) stats[2] + (int) stats[3])
-                            .put("avg", df_obj.format(generalStat.get("avg")))
-                            .put("max", df_obj.format(generalStat.get("max")))
-                            .put("min", df_obj.format(generalStat.get("min")));
-                }
-
-                subjects.put(jsonObject);
-            }
-
-            data.put("lessons", lessons);
-            data.put("subjects", subjects);
-            data.put("totalCorrects", totalCorrect);
-            data.put("totalQuizzes", iryscQuizRepository.count(
-                    and(
-                            in("students._id", studentId),
-                            lt("start", curr)
-                    )
-            ));
-
-            Object[] stat = QuizAbstract.decodeFormatGeneral(
-                    studentGeneralStat.get("stat", Binary.class).getData()
-            );
-
-            JSONObject jsonObject = new JSONObject()
-                    .put("taraz", stat[0])
-                    .put("cityRank", stat[3])
-                    .put("stateRank", stat[2])
-                    .put("countryRank", stat[1]);
-
-            data.put("rank", jsonObject);
-            data.put("quizName", quiz.getString("title"));
-
-            if (config.containsKey("taraz_levels")) {
-                List<Document> levels = config.getList("taraz_levels", Document.class);
-                levels.sort(Comparator.comparing(o -> o.getInteger("priority")));
-
-                JSONArray conditions = new JSONArray();
-                for (int i = levels.size() - 1; i >= 0; i--) {
-                    Document level = levels.get(i);
-                    conditions.put(new JSONObject()
-                            .put("min", level.getInteger("min"))
-                            .put("max", level.getInteger("max"))
-                            .put("color", level.getString("color")));
-                }
-                data.put("conditions", conditions);
-            }
-
-            irysc.gachesefid.Utility.Utility.simpleFillJSONWithUser(data, studentDoc);
+            ExamMetadata metadata = new ExamMetadata();
+            metadata.setTitle(quiz.getString("title"));
+            metadata.setMode(KindQuiz.fromValue(quiz.getString("mode")));
+            ExamRanking ranking = new ExamRanking();
+            ranking.setUserId(studentId);
+            ranking.setStat(studentGeneralStat.get("stat"));
+            int totalQuizzes = iryscQuizRepository.countMetadata(and(in("_id", iryscQuizRepository.enrolledExams(studentId)), lt("start", curr)));
 
             return generateSuccessMsg(
-                    "data", data
+                    ExamReportResponses.student(
+                            metadata,
+                            StorageModel.fromMap(new Document("lessons", student.get("lessons"))
+                                    .append("subjects", student.get("subjects")), ExamStudentResultData.class
+                            ),
+                            StorageModel.fromMap(quiz.get("general_stat", Document.class), ExamGeneralStatistics.class),
+                            ranking,
+                            studentDoc,
+                            config,
+                            totalQuizzes
+                    )
             );
-
         } catch (InvalidFieldsException e) {
             return JSON_NOT_ACCESS;
         }
-
-
     }
 
     private static String getTashrihiQuizAnswerSheet(Document quiz, Document student) {
-
-        boolean isQRNeeded = (boolean)quiz.getOrDefault("is_q_r_needed", true);
-
+        boolean isQRNeeded = (boolean) quiz.getOrDefault("is_q_r_needed", true);
         //todo: check
         if (isQRNeeded && !quiz.containsKey("cropped"))
             return generateErr("برش پاسخ برگها هنوز صورت نگرفته است.");
@@ -534,7 +393,7 @@ public class AdminReportController {
             if (answerSheets.length() == 0)
                 return generateErr("پاسخ برگ دانش آموز موردنظر هنوز برش نخورده است");
 
-            return generateSuccessMsg("data", answerSheets);
+            return generateSuccessMsg(answerSheets);
         }
 
         return JSON_OK;
@@ -577,6 +436,7 @@ public class AdminReportController {
             JSONArray jsonArray = new JSONArray();
 
             for (Document student : students) {
+                if (studentId != null && !studentId.equals(student.get("_id"))) continue;
 
                 Document user = userRepository.findById(
                         student.getObjectId("_id")
@@ -586,11 +446,9 @@ public class AdminReportController {
                 String answerSheetAfterCorrection = (String) student.getOrDefault("answer_sheet_after_correction", "");
 
                 ArrayList<PairValue> stdAnswers = Utility.getAnswers(((Binary) student.getOrDefault("answers", new byte[0])).getData());
-
                 JSONArray stdAnswersJSON = new JSONArray();
 
                 for (int i = 0; i < pairValues.size(); i++) {
-
                     if (i >= stdAnswers.size())
                         stdAnswersJSON.put("");
                     else {
@@ -613,7 +471,7 @@ public class AdminReportController {
             }
 
             jsonObject.put("students", jsonArray);
-            return generateSuccessMsg("data", jsonObject);
+            return generateSuccessMsg(jsonObject);
 
         } catch (Exception x) {
             System.out.println(x.getMessage());
@@ -671,7 +529,7 @@ public class AdminReportController {
             }
         }
 
-        return generateSuccessMsg("data", answersJsonArray);
+        return generateSuccessMsg(answersJsonArray);
     }
 
     public static String getStudentAnswerSheet(Common db, ObjectId userId,
@@ -679,7 +537,7 @@ public class AdminReportController {
         try {
             Document doc = hasPublicAccess(db, userId, quizId);
 
-            if (!(boolean) doc.getOrDefault("show_results_after_correction", true))
+            if (!((boolean) doc.getOrDefault("show_results_after_correction", true)))
                 return generateErr("زمان رویت نتایج فرانرسیده است.");
 
             List<Document> students = doc.getList("students", Document.class);
@@ -702,7 +560,7 @@ public class AdminReportController {
             boolean isPDFQuiz = doc.getBoolean("pdf_quiz", false);
             ArrayList<PairValue> pairValues = null;
 
-            if(!isPDFQuiz)
+            if (!isPDFQuiz)
                 pairValues = Utility.getAnswers(((Binary) questions.getOrDefault("answers", new Binary(new byte[0]))).getData());
 
             List<Binary> questionStats = null;
@@ -716,25 +574,23 @@ public class AdminReportController {
             }
 
             JSONArray answersJsonArray = new JSONArray();
-            if(isPDFQuiz) {
+            if (isPDFQuiz) {
                 fillWithAnswerSheetDataPDFQuiz(answersJsonArray, questionStats,
                         questions.getList("answers", Integer.class), marks, choicesCounts
                 );
-            }
-            else
+            } else
                 fillWithAnswerSheetData(answersJsonArray, questionStats, pairValues, marks);
 
             ArrayList<PairValue> stdAnswers = Utility.getAnswers(((Binary) student.getOrDefault("answers", new Binary(new byte[0]))).getData());
 
-            if(isPDFQuiz) {
+            if (isPDFQuiz) {
                 for (int i = 0; i < doc.getInteger("q_no"); i++) {
                     if (i >= stdAnswers.size())
                         answersJsonArray.getJSONObject(i).put("studentAns", "");
                     else
                         answersJsonArray.getJSONObject(i).put("studentAns", ((PairValue) stdAnswers.get(i).getValue()).getValue());
                 }
-            }
-            else {
+            } else {
                 for (int i = 0; i < pairValues.size(); i++) {
 
                     if (i >= stdAnswers.size())
@@ -745,8 +601,7 @@ public class AdminReportController {
                         else {
                             try {
                                 answersJsonArray.getJSONObject(i).put("studentAns", stdAnswers.get(i).getValue());
-                            }
-                            catch (Exception x) {
+                            } catch (Exception x) {
                                 answersJsonArray.getJSONObject(i).put("studentAns", "");
                             }
                         }
@@ -754,7 +609,7 @@ public class AdminReportController {
                 }
             }
 
-            return generateSuccessMsg("data", answersJsonArray);
+            return generateSuccessMsg(answersJsonArray);
 
         } catch (Exception x) {
             return generateErr(x.getMessage());
@@ -763,7 +618,6 @@ public class AdminReportController {
 
     //todo : other accesses
     public static String getStateReport(Common db, ObjectId quizId) {
-
         Document quiz = db.findById(quizId);
         if (quiz == null)
             return JSON_NOT_VALID_ID;
@@ -771,26 +625,34 @@ public class AdminReportController {
         if (!quiz.containsKey("ranking_list"))
             return JSON_NOT_ACCESS;
 
+        return stateReport(quiz.getList("ranking_list", Document.class), row -> row.getObjectId("_id"), row -> row.get("stat", Binary.class).getData());
+    }
+
+    public static String getStateReport(SeparatedQuizRepository db, ObjectId quizId) {
+        ExamReportData report = db.report(quizId, new Document("ranking_list", 1));
+        if (report == null) return JSON_NOT_VALID_ID;
+        if (report.getRankingList() == null) return JSON_NOT_ACCESS;
+        return stateReport(report.getRankingList(), rank -> (ObjectId) rank.getUserId(), rank -> ((Binary) rank.getStat()).getData());
+    }
+
+    private static <T> String stateReport(List<T> rankingList, Function<T, ObjectId> userId, Function<T, byte[]> statistics) {
         JSONArray data = new JSONArray();
 
         HashMap<ObjectId, ArrayList<Integer>> stateTaraz = new HashMap<>();
         HashMap<ObjectId, ObjectId> citiesState = new HashMap<>();
         ArrayList<Integer> unknownTaraz = new ArrayList<>();
 
-        List<Document> rankingList = quiz.getList("ranking_list", Document.class);
         ArrayList<ObjectId> studentIds = new ArrayList<>();
 
-        for (Document itr : rankingList) {
-            studentIds.add(itr.getObjectId("_id"));
+        for (T itr : rankingList) {
+            studentIds.add(userId.apply(itr));
         }
 
         ArrayList<Document> studentsInfo = userRepository.findByIds(studentIds, true);
 
         int k = 0;
-
-        for (Document itr : rankingList) {
-
-            Object[] stats = QuizAbstract.decodeFormatGeneral(itr.get("stat", Binary.class).getData());
+        for (T itr : rankingList) {
+            Object[] stats = QuizAbstract.decodeFormatGeneral(statistics.apply(itr));
 
             if (studentsInfo.get(k).get("city") == null)
                 unknownTaraz.add((Integer) stats[0]);
@@ -857,11 +719,8 @@ public class AdminReportController {
         for (int i = list.size() - 1; i >= 0; i--)
             data.put(list.get(i).put("rank", k++));
 
-        return generateSuccessMsg(
-                "data", data
-        );
-
-    }
+        return generateSuccessMsg(data);
+        }
 
     public static String getCityReport(Common db, ObjectId quizId) {
 
@@ -872,25 +731,33 @@ public class AdminReportController {
         if (!quiz.containsKey("ranking_list"))
             return JSON_NOT_ACCESS;
 
+        return cityReport(quiz.getList("ranking_list", Document.class), row -> row.getObjectId("_id"), row -> row.get("stat", Binary.class).getData());
+    }
+
+    public static String getCityReport(SeparatedQuizRepository db, ObjectId quizId) {
+        ExamReportData report = db.report(quizId, new Document("ranking_list", 1));
+        if (report == null) return JSON_NOT_VALID_ID;
+        if (report.getRankingList() == null) return JSON_NOT_ACCESS;
+        return cityReport(report.getRankingList(), rank -> (ObjectId) rank.getUserId(), rank -> ((Binary) rank.getStat()).getData());
+    }
+
+    private static <T> String cityReport(List<T> rankingList, Function<T, ObjectId> userId, Function<T, byte[]> statistics) {
         JSONArray data = new JSONArray();
 
         HashMap<ObjectId, ArrayList<Integer>> cityTaraz = new HashMap<>();
         HashMap<ObjectId, String> cities = new HashMap<>();
         ArrayList<Integer> unknownTaraz = new ArrayList<>();
 
-        List<Document> rankingList = quiz.getList("ranking_list", Document.class);
         ArrayList<ObjectId> studentIds = new ArrayList<>();
 
-        for (Document itr : rankingList)
-            studentIds.add(itr.getObjectId("_id"));
+        for (T itr : rankingList)
+            studentIds.add(userId.apply(itr));
 
         ArrayList<Document> studentsInfo = userRepository.findByIds(studentIds, true);
-
         int k = 0;
 
-        for (Document itr : rankingList) {
-
-            Object[] stats = QuizAbstract.decodeFormatGeneral(itr.get("stat", Binary.class).getData());
+        for (T itr : rankingList) {
+            Object[] stats = QuizAbstract.decodeFormatGeneral(statistics.apply(itr));
 
             Document city = studentsInfo.get(k)
                     .get("city", Document.class);
@@ -932,7 +799,7 @@ public class AdminReportController {
             );
         }
 
-        if (unknownTaraz.size() > 0) {
+        if (!unknownTaraz.isEmpty()) {
 
             int sum = 0;
             for (int itr : unknownTaraz)
@@ -952,14 +819,10 @@ public class AdminReportController {
         for (int i = list.size() - 1; i >= 0; i--)
             data.put(list.get(i).put("rank", k++));
 
-        return generateSuccessMsg(
-                "data", data
-        );
-
-    }
+        return generateSuccessMsg(data);
+        }
 
     public static String getSchoolReport(Common db, ObjectId quizId) {
-
         Document quiz = db.findById(quizId);
         if (quiz == null)
             return JSON_NOT_VALID_ID;
@@ -967,6 +830,17 @@ public class AdminReportController {
         if (!quiz.containsKey("ranking_list"))
             return JSON_NOT_ACCESS;
 
+        return schoolReport(quiz.getList("ranking_list", Document.class), row -> row.getObjectId("_id"), row -> row.get("stat", Binary.class).getData());
+    }
+
+    public static String getSchoolReport(SeparatedQuizRepository db, ObjectId quizId) {
+        ExamReportData report = db.report(quizId, new Document("ranking_list", 1));
+        if (report == null) return JSON_NOT_VALID_ID;
+        if (report.getRankingList() == null) return JSON_NOT_ACCESS;
+        return schoolReport(report.getRankingList(), rank -> (ObjectId) rank.getUserId(), rank -> ((Binary) rank.getStat()).getData());
+    }
+
+    private static <T> String schoolReport(List<T> rankingList, Function<T, ObjectId> userId, Function<T, byte[]> statistics) {
         JSONArray data = new JSONArray();
 
         HashMap<ObjectId, ArrayList<Integer>> schoolTaraz = new HashMap<>();
@@ -974,20 +848,17 @@ public class AdminReportController {
 
         ArrayList<Integer> unknownTaraz = new ArrayList<>();
 
-        List<Document> rankingList = quiz.getList("ranking_list", Document.class);
         ArrayList<ObjectId> studentIds = new ArrayList<>();
 
-        for (Document itr : rankingList) {
-            studentIds.add(itr.getObjectId("_id"));
+        for (T itr : rankingList) {
+            studentIds.add(userId.apply(itr));
         }
 
         ArrayList<Document> studentsInfo = userRepository.findByIds(studentIds, true);
 
         int k = 0;
-
-        for (Document itr : rankingList) {
-
-            Object[] stats = QuizAbstract.decodeFormatGeneral(itr.get("stat", Binary.class).getData());
+        for (T itr : rankingList) {
+            Object[] stats = QuizAbstract.decodeFormatGeneral(statistics.apply(itr));
             Document school = studentsInfo.get(k)
                     .get("school", Document.class);
 
@@ -1047,11 +918,8 @@ public class AdminReportController {
         for (int i = list.size() - 1; i >= 0; i--)
             data.put(list.get(i).put("rank", k++));
 
-        return generateSuccessMsg(
-                "data", data
-        );
-
-    }
+        return generateSuccessMsg(data);
+        }
 
     public static String getGenderReport(Common db, ObjectId quizId) {
 
@@ -1063,25 +931,34 @@ public class AdminReportController {
         if (!quiz.containsKey("ranking_list"))
             return JSON_NOT_ACCESS;
 
+        return genderReport(quiz.getList("ranking_list", Document.class), row -> row.getObjectId("_id"), row -> row.get("stat", Binary.class).getData());
+    }
+
+    public static String getGenderReport(SeparatedQuizRepository db, ObjectId quizId) {
+        ExamReportData report = db.report(quizId, new Document("ranking_list", 1));
+        if (report == null) return JSON_NOT_VALID_ID;
+        if (report.getRankingList() == null) return JSON_NOT_ACCESS;
+        return genderReport(report.getRankingList(), rank -> (ObjectId) rank.getUserId(), rank -> ((Binary) rank.getStat()).getData());
+    }
+
+    private static <T> String genderReport(List<T> rankingList, Function<T, ObjectId> userId, Function<T, byte[]> statistics) {
         JSONArray data = new JSONArray();
 
         ArrayList<Integer> maleTaraz = new ArrayList<>();
         ArrayList<Integer> femaleTaraz = new ArrayList<>();
         ArrayList<Integer> unknownTaraz = new ArrayList<>();
 
-        List<Document> rankingList = quiz.getList("ranking_list", Document.class);
         ArrayList<ObjectId> studentIds = new ArrayList<>();
 
-        for (Document itr : rankingList)
-            studentIds.add(itr.getObjectId("_id"));
+        for (T itr : rankingList)
+            studentIds.add(userId.apply(itr));
 
         ArrayList<Document> studentsInfo = userRepository.findByIds(studentIds, true);
 
         int k = 0;
 
-        for (Document itr : rankingList) {
-
-            Object[] stats = QuizAbstract.decodeFormatGeneral(itr.get("stat", Binary.class).getData());
+        for (T itr : rankingList) {
+            Object[] stats = QuizAbstract.decodeFormatGeneral(statistics.apply(itr));
 
             if (!studentsInfo.get(k).containsKey("sex") ||
                     studentsInfo.get(k).get("sex") == null
@@ -1104,7 +981,7 @@ public class AdminReportController {
         list.add(new JSONObject()
                 .put("label", "آقا")
                 .put("count", maleTaraz.size())
-                .put("avg", maleTaraz.size() == 0 ? 0 : sum / maleTaraz.size())
+                .put("avg", maleTaraz.isEmpty() ? 0 : sum / maleTaraz.size())
         );
 
         sum = 0;
@@ -1114,11 +991,10 @@ public class AdminReportController {
         list.add(new JSONObject()
                 .put("label", "خانم")
                 .put("count", femaleTaraz.size())
-                .put("avg", femaleTaraz.size() == 0 ? 0 : sum / femaleTaraz.size())
+                .put("avg", femaleTaraz.isEmpty() ? 0 : sum / femaleTaraz.size())
         );
 
-        if (unknownTaraz.size() > 0) {
-
+        if (!unknownTaraz.isEmpty()) {
             sum = 0;
             for (int itr : unknownTaraz)
                 sum += itr;
@@ -1137,11 +1013,8 @@ public class AdminReportController {
         for (int i = list.size() - 1; i >= 0; i--)
             data.put(list.get(i).put("rank", k++));
 
-        return generateSuccessMsg(
-                "data", data
-        );
-
-    }
+        return generateSuccessMsg(data);
+        }
 
     public static String getAuthorReport(Common db, ObjectId quizId) {
 
@@ -1208,10 +1081,7 @@ public class AdminReportController {
             );
         }
 
-        return generateSuccessMsg(
-                "data", data
-        );
-
+        return generateSuccessMsg(data);
     }
 
     private static ArrayList<Document> filterStudentsWithAccess(ArrayList<ObjectId> students,
@@ -1305,10 +1175,7 @@ public class AdminReportController {
             i++;
         }
 
-        return generateSuccessMsg(
-                "data", data
-        );
-
+        return generateSuccessMsg(data);
     }
 
     public static ArrayList<Document> createQuizQuestionsList(List<ObjectId> questions,
@@ -1337,12 +1204,9 @@ public class AdminReportController {
         return questionsList;
     }
 
-    public static String A1(Common db, ObjectId userId,
-                            ObjectId quizId) {
-
+    public static String A1(Common db, ObjectId userId, ObjectId quizId) {
         try {
             Document quiz = hasAccess(db, userId, quizId);
-
             long curr = System.currentTimeMillis();
 
             if (
@@ -1353,7 +1217,6 @@ public class AdminReportController {
                 return JSON_NOT_ACCESS;
 
             Document questionsDoc = quiz.get("questions", Document.class);
-
             List<ObjectId> questions = (List<ObjectId>) questionsDoc.getOrDefault(
                     "_ids", new ArrayList<ObjectId>()
             );
@@ -1366,7 +1229,6 @@ public class AdminReportController {
 
             boolean useFromDatabase = (boolean) quiz.getOrDefault("database", true);
             List<Document> questionsList = createQuizQuestionsList(questions, questionsMark, useFromDatabase);
-
 
             List<Binary> questionStats = null;
             if (quiz.containsKey("question_stat")) {
@@ -1393,7 +1255,7 @@ public class AdminReportController {
                 }
             }
 
-            return generateSuccessMsg("data", questionsJSONArr);
+            return generateSuccessMsg(questionsJSONArr);
 
         } catch (Exception x) {
             System.out.println(x.getMessage());
@@ -1430,7 +1292,7 @@ public class AdminReportController {
             HashMap<ObjectId, String> stateNames = new HashMap<>();
             int k = 0;
 
-            List<String> header = new ArrayList<String>(){
+            List<String> header = new ArrayList<>() {
                 {
                     add("نام");
                     add("رتبه کل");
@@ -1640,10 +1502,7 @@ public class AdminReportController {
                 k++;
             }
 
-            return generateSuccessMsg(
-                    "data", jsonArray
-            );
-
+            return generateSuccessMsg(jsonArray);
         } catch (InvalidFieldsException e) {
             return generateErr(e.getMessage());
         }
@@ -1651,4 +1510,389 @@ public class AdminReportController {
     }
 
 
+    @SuppressWarnings("unchecked")
+    public static String getAuthorReport(SeparatedQuizRepository db, ObjectId quizId) {
+
+        ImmutableExamMetadata quiz = db.immutableMetadata(quizId);
+        ExamReportData report = db.report(quizId, new Document("question_stat", 1).append("report_status", 1));
+        if (quiz == null)
+            return JSON_NOT_VALID_ID;
+
+        JSONArray data = new JSONArray();
+        HashMap<String, ArrayList<Integer>> authorPercents = new HashMap<>();
+
+        List<Object> questionIds = quiz.getQuestions().getIds();
+        ArrayList<Document> questions = questionRepository.findByIds(questionIds, true, null);
+
+        if (questions == null)
+            return JSON_NOT_UNKNOWN;
+
+        List<Binary> questionStats = null;
+        if (report.getQuestionStat() != null) {
+            questionStats = (List<Binary>) report.getQuestionStat();
+
+            if (questionStats.size() != questions.size())
+                questionStats = null;
+        }
+
+        int k = 0;
+        for (Document itr : questions) {
+            String author = itr.getString("author");
+            ArrayList<Integer> tmp;
+            if (authorPercents.containsKey(author))
+                tmp = authorPercents.get(author);
+            else
+                tmp = new ArrayList<>();
+
+            if (questionStats != null) {
+                byte[] stats = questionStats.get(k).getData();
+                int percent = (stats[1] * 100) / (stats[0] + stats[1] + stats[2]);
+                tmp.add(percent);
+            } else
+                tmp.add(0);
+
+            authorPercents.put(author, tmp);
+            k++;
+        }
+
+        for (String author : authorPercents.keySet()) {
+
+            ArrayList<Integer> allPercent = authorPercents.get(author);
+
+            int sum = 0;
+            for (int itr : allPercent) {
+                sum += itr;
+            }
+
+            data.put(new JSONObject()
+                    .put("label", author)
+                    .put("count", allPercent.size())
+                    .put("avg", sum / allPercent.size())
+            );
+        }
+
+        return generateSuccessMsg(data);
+    }
+
+    @SuppressWarnings("unchecked")
+    public static String A1(SeparatedQuizRepository db, ObjectId userId, ObjectId quizId) {
+        try {
+            ImmutableExamMetadata quiz = hasImmutableMetadataAccess(db, userId, quizId);
+            ExamReportData report = db.report(quizId, new Document("question_stat", 1).append("report_status", 1));
+
+            long curr = System.currentTimeMillis();
+            if (
+                    (quiz.getEnd() != null && quiz.getEnd() > curr) ||
+                            report == null ||
+                            report.getReportStatus() != ExamReportStatus.READY
+            )
+                return JSON_NOT_ACCESS;
+
+            List<Object> questionIds = quiz.getQuestions().getIds();
+            List<Number> marks = quiz.getQuestions().getMarks();
+            if (questionIds == null || marks == null || marks.size() != questionIds.size())
+                return JSON_NOT_UNKNOWN;
+
+            List<ObjectId> questions = questionIds.stream().map(ObjectId.class::cast).collect(Collectors.toList());
+            List<Double> questionsMark = marks.stream().map(Number::doubleValue).collect(Collectors.toList());
+            boolean useFromDatabase = true;
+            List<Document> questionsList = createQuizQuestionsList(questions, questionsMark, useFromDatabase);
+
+            List<Binary> questionStats = null;
+            if (report.getQuestionStat() != null) {
+                questionStats = (List<Binary>) report.getQuestionStat();
+                if (questionStats.size() != questionsMark.size())
+                    questionStats = null;
+            }
+
+            JSONArray questionsJSONArr = Utilities.convertList(
+                    questionsList, true, true,
+                    true, true, false, useFromDatabase
+            );
+
+            if (questionStats != null) {
+                for (int i = 0; i < questionsJSONArr.length(); i++) {
+
+                    JSONObject jsonObject = questionsJSONArr.getJSONObject(i);
+
+                    byte[] bytes = questionStats.get(i).getData();
+                    jsonObject
+                            .put("oldCorrect", bytes[1] & 0xff)
+                            .put("oldIncorrect", bytes[2] & 0xff)
+                            .put("oldWhite", bytes[0] & 0xff);
+                }
+            }
+
+            return generateSuccessMsg(questionsJSONArr);
+        } catch (Exception x) {
+            System.out.println(x.getMessage());
+            return null;
+        }
+    }
+
+    public static ByteArrayInputStream getKarnameReportExcel(SeparatedQuizRepository db, boolean isAdmin,
+                                                             ObjectId userId, ObjectId quizId) {
+
+        try {
+            hasImmutableMetadataAccess(db, isAdmin ? null : userId, quizId);
+            ExamRecord record = db.results(quizId);
+            ExamReportData report = record.getReport();
+
+            if (
+                    report == null ||
+                            report.getRankingList() == null ||
+                            report.getReportStatus() != ExamReportStatus.READY
+            )
+                return null;
+
+            JSONArray jsonArray = new JSONArray();
+            ArrayList<ObjectId> userIds = new ArrayList<>();
+
+            for (ExamRanking doc : report.getRankingList())
+                userIds.add((ObjectId) doc.getUserId());
+
+            ArrayList<Document> studentsInfo = userRepository.findByIds(
+                    userIds, true
+            );
+
+            Map<Object, ExamStudent> studentResults = record.studentsById();
+
+            HashMap<ObjectId, String> stateNames = new HashMap<>();
+            int k = 0;
+
+            List<String> header = new ArrayList<>() {
+                {
+                    add("نام");
+                    add("رتبه کل");
+                    add("استان");
+                    add("شهر");
+                    add("مدرسه");
+                    add("تراز");
+                    add("رتبه در استان");
+                    add("رتبه در شهر");
+                    add("تعداد کل درست");
+                    add("تعداد کل نادرست");
+                    add("تعداد کل نزده");
+                    add("آمار دروس");
+                }
+            };
+
+            for (ExamRanking doc : report.getRankingList()) {
+
+                ExamStudent student = studentResults.get(doc.getUserId());
+                ExamStudentResultData studentResult = student == null ? null : student.getResult();
+                if (studentResult == null)
+                    continue;
+
+                Object[] stat = QuizAbstract.decodeFormatGeneral(((Binary) doc.getStat()).getData());
+
+                JSONObject jsonObject = new JSONObject()
+                        .put("نام", studentsInfo.get(k).getString("first_name") + " " + studentsInfo.get(k).getString("last_name"))
+                        .put("تراز", stat[0])
+                        .put("رتبه در شهر", stat[3])
+                        .put("رتبه در استان", stat[2])
+                        .put("رتبه کل", stat[1]);
+
+                JSONArray lessonsStats = new JSONArray();
+
+                int totalCorrects = 0;
+                int totalInCorrects = 0;
+                int totalWhites = 0;
+
+                for (ExamStatistics lessonStat : studentResult.getLessons() == null ? Collections.<ExamStatistics>emptyList() : studentResult.getLessons()) {
+                    Object[] lessonStats = QuizAbstract.decode(((Binary) lessonStat.getStat()).getData());
+                    lessonsStats.put(
+                            new JSONObject()
+                                    .put("نام", lessonStat.getName())
+                                    .put("تعداد نزده", lessonStats[1])
+                                    .put("تعداد درست", lessonStats[2])
+                                    .put("تعداد نادرست", lessonStats[3])
+                                    .put("درصد", lessonStats[4])
+                    );
+
+                    totalCorrects += (int) lessonStats[2];
+                    totalInCorrects += (int) lessonStats[3];
+                    totalWhites += (int) lessonStats[1];
+
+                }
+
+                jsonObject.put("آمار دروس", lessonsStats);
+
+                if (!studentsInfo.get(k).containsKey("city") ||
+                        studentsInfo.get(k).get("city") == null) {
+                    jsonObject.put("استان", "نامشخص");
+                    jsonObject.put("شهر", "نامشخص");
+                } else {
+
+                    ObjectId cityId = studentsInfo.get(k).get("city", Document.class).getObjectId("_id");
+
+                    if (stateNames.containsKey(cityId))
+                        jsonObject.put("استان", stateNames.get(cityId));
+                    else {
+                        Document city = cityRepository.findById(cityId);
+                        Document state = stateRepository.findById(city.getObjectId("state_id"));
+                        stateNames.put(cityId, state.getString("name"));
+                        jsonObject.put("استان", stateNames.get(cityId));
+                    }
+
+                    jsonObject.put("شهر", studentsInfo.get(k).get("city", Document.class).getString("name"));
+                }
+
+                if (
+                        !studentsInfo.get(k).containsKey("school") ||
+                                studentsInfo.get(k).get("school") == null
+                )
+                    jsonObject.put("مدرسه", "آیریسک");
+                else
+                    jsonObject.put("مدرسه", studentsInfo.get(k).get("school", Document.class).getString("name"));
+
+                jsonObject.put("تعداد کل درست", totalCorrects);
+                jsonObject.put("تعداد کل نادرست", totalInCorrects);
+                jsonObject.put("تعداد کل نزده", totalWhites);
+
+                jsonArray.put(jsonObject);
+                k++;
+            }
+
+            return Excel.write2(jsonArray, header);
+
+        } catch (InvalidFieldsException e) {
+            return null;
+        }
+
+    }
+
+    public static String getKarnameReport(SeparatedQuizRepository db, boolean isAdmin,
+                                          ObjectId userId, ObjectId quizId) {
+
+        try {
+            hasImmutableMetadataAccess(db, isAdmin ? null : userId, quizId);
+            ExamRecord record = db.results(quizId);
+            ExamReportData report = record.getReport();
+
+            if (
+                    report == null ||
+                            report.getRankingList() == null ||
+                            report.getReportStatus() != ExamReportStatus.READY
+            )
+                return generateErr("زمان رویت نتایج هنوز فرانرسیده است.");
+
+            JSONArray jsonArray = new JSONArray();
+            ArrayList<ObjectId> userIds = new ArrayList<>();
+
+            for (ExamRanking doc : report.getRankingList())
+                userIds.add((ObjectId) doc.getUserId());
+
+            ArrayList<Document> studentsInfo = userRepository.findByIds(
+                    userIds, true
+            );
+
+            Map<Object, ExamStudent> studentResults = record.studentsById();
+
+            HashMap<ObjectId, String> stateNames = new HashMap<>();
+            int k = 0;
+
+            for (ExamRanking doc : report.getRankingList()) {
+
+                ExamStudent student = studentResults.get(doc.getUserId());
+                ExamStudentResultData studentResult = student == null ? null : student.getResult();
+                if (studentResult == null)
+                    continue;
+
+                Object[] stat = QuizAbstract.decodeFormatGeneral(((Binary) doc.getStat()).getData());
+
+                JSONObject jsonObject = new JSONObject()
+                        .put("id", doc.getUserId().toString())
+                        .put("name", studentsInfo.get(k).getString("first_name") + " " + studentsInfo.get(k).getString("last_name"))
+                        .put("taraz", stat[0])
+                        .put("cityRank", stat[3])
+                        .put("stateRank", stat[2])
+                        .put("rank", stat[1]);
+
+                JSONArray lessonsStats = new JSONArray();
+
+                int totalCorrects = 0;
+                int totalInCorrects = 0;
+                int totalWhites = 0;
+
+                for (ExamStatistics lessonStat : studentResult.getLessons() == null ? Collections.<ExamStatistics>emptyList() : studentResult.getLessons()) {
+                    Object[] lessonStats = QuizAbstract.decode(((Binary) lessonStat.getStat()).getData());
+                    lessonsStats.put(
+                            new JSONObject()
+                                    .put("name", lessonStat.getName())
+                                    .put("percent", lessonStats[4])
+                                    .put("whites", lessonStats[1])
+                                    .put("corrects", lessonStats[2])
+                                    .put("inCorrects", lessonStats[3])
+                    );
+
+                    totalCorrects += (int) lessonStats[2];
+                    totalInCorrects += (int) lessonStats[3];
+                    totalWhites += (int) lessonStats[1];
+
+                }
+
+                jsonObject.put("lessonsStats", lessonsStats);
+
+                if (!studentsInfo.get(k).containsKey("city") ||
+                        studentsInfo.get(k).get("city") == null) {
+                    jsonObject.put("state", "نامشخص");
+                    jsonObject.put("city", "نامشخص");
+                } else {
+
+                    ObjectId cityId = studentsInfo.get(k).get("city", Document.class).getObjectId("_id");
+
+                    if (stateNames.containsKey(cityId))
+                        jsonObject.put("state", stateNames.get(cityId));
+                    else {
+                        Document city = cityRepository.findById(cityId);
+                        Document state = stateRepository.findById(city.getObjectId("state_id"));
+                        stateNames.put(cityId, state.getString("name"));
+                        jsonObject.put("state", stateNames.get(cityId));
+                    }
+
+                    jsonObject.put("city", studentsInfo.get(k).get("city", Document.class).getString("name"));
+                }
+
+                if (
+                        !studentsInfo.get(k).containsKey("school") ||
+                                studentsInfo.get(k).get("school") == null
+                )
+                    jsonObject.put("school", "آیریسک");
+                else
+                    jsonObject.put("school", studentsInfo.get(k).get("school", Document.class).getString("name"));
+
+                jsonObject.put("totalCorrects", totalCorrects);
+                jsonObject.put("totalInCorrects", totalInCorrects);
+                jsonObject.put("totalWhites", totalWhites);
+
+                jsonArray.put(jsonObject);
+                k++;
+            }
+
+            return generateSuccessMsg(jsonArray);
+        } catch (InvalidFieldsException e) {
+            return generateErr(e.getMessage());
+        }
+
+    }
+
+    public static String getParticipantReport(SeparatedQuizRepository db, ObjectId quizId, Document user) {
+        ExamRecord record = db.attempts(quizId);
+        if (record == null) return JSON_NOT_VALID_ID;
+        ArrayList<ObjectId> ids = new ArrayList<>();
+        Map<Object, ExamStudent> students = record.studentsById();
+        for (ExamStudent student : record.getStudents()) ids.add((ObjectId) student.getId());
+        ArrayList<Document> profiles = filterStudentsWithAccess(ids, user);
+        if (profiles == null || profiles.isEmpty()) return JSON_NOT_ACCESS;
+        JSONArray rows = new JSONArray();
+        for (Document profile : profiles) {
+            ExamStudent student = students.get(profile.get("_id"));
+            if (student == null) continue;
+            rows.put(new JSONObject().put("id", student.getId()).put("name", profile.getString("first_name") + " " + profile.getString("last_name"))
+                    .put("startAt", student.getAttempt().getStartAt() == null ? "" : getSolarDate(student.getAttempt().getStartAt()))
+                    .put("finishAt", student.getAttempt().getFinishAt() == null ? "" : getSolarDate(student.getAttempt().getFinishAt())));
+        }
+        return generateSuccessMsg(rows);
+    }
 }

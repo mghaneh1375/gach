@@ -1,39 +1,25 @@
 package irysc.gachesefid.Controllers.Quiz;
 
-import com.google.common.base.CaseFormat;
-import com.mongodb.BasicDBObject;
-import com.mongodb.client.model.Sorts;
-import com.mongodb.client.model.UpdateOneModel;
-import com.mongodb.client.model.WriteModel;
-import irysc.gachesefid.Controllers.Point.PointController;
-import irysc.gachesefid.Controllers.Question.QuestionController;
-import irysc.gachesefid.Controllers.Question.Utilities;
-import irysc.gachesefid.DB.*;
-import irysc.gachesefid.Exception.InvalidFieldsException;
-import irysc.gachesefid.Kavenegar.utils.PairValue;
-import irysc.gachesefid.Models.*;
-import irysc.gachesefid.Utility.Authorization;
-import irysc.gachesefid.Utility.Excel;
-import irysc.gachesefid.Utility.FileUtils;
-import irysc.gachesefid.Utility.PDF.PDFUtils;
-import irysc.gachesefid.Validator.EnumValidatorImp;
-import irysc.gachesefid.Validator.ObjectIdValidator;
-import org.apache.poi.ss.usermodel.Row;
-import org.bson.Document;
-import org.bson.conversions.Bson;
-import org.bson.types.Binary;
-import org.bson.types.ObjectId;
-import org.json.JSONArray;
-import org.json.JSONObject;
-import org.springframework.web.multipart.MultipartFile;
+import irysc.gachesefid.entity.quiz.separated.ExamReportData;
+import irysc.gachesefid.entity.quiz.separated.ExamReportStatus;
+import irysc.gachesefid.entity.quiz.separated.ExamRanking;
+import static irysc.gachesefid.Controllers.Quiz.Utility.hasImmutableMetadataAccess;
 
-import java.io.File;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Random;
-import java.util.regex.Pattern;
-import java.util.stream.Collectors;
+import irysc.gachesefid.entity.quiz.separated.ExamCorrectorView;
+import irysc.gachesefid.entity.quiz.separated.ExamMetadataView;
+import irysc.gachesefid.entity.quiz.separated.ImmutableExamMetadata;
+
+import java.util.Map;
+
+import irysc.gachesefid.Dto.Quiz.ExamResponses;
+import irysc.gachesefid.Dto.Quiz.ExamPurchase;
+import irysc.gachesefid.Dto.Quiz.ExamParticipantPage;
+import irysc.gachesefid.Dto.Quiz.ExamParticipant;
+import irysc.gachesefid.entity.quiz.separated.ExamRecord;
+import irysc.gachesefid.entity.quiz.separated.StorageModel;
+import irysc.gachesefid.entity.quiz.separated.ExamQuestions;
+import irysc.gachesefid.entity.quiz.separated.ExamMetadata;
+import irysc.gachesefid.entity.quiz.separated.ExamSummary;
 
 import static com.mongodb.client.model.Filters.*;
 import static com.mongodb.client.model.Updates.set;
@@ -45,6 +31,44 @@ import static irysc.gachesefid.Utility.Excel.getCellValue;
 import static irysc.gachesefid.Utility.FileUtils.*;
 import static irysc.gachesefid.Utility.StaticValues.*;
 import static irysc.gachesefid.Utility.Utility.*;
+
+import com.google.common.base.CaseFormat;
+import com.mongodb.BasicDBObject;
+import com.mongodb.client.model.Sorts;
+import com.mongodb.client.model.UpdateOneModel;
+import com.mongodb.client.model.WriteModel;
+import irysc.gachesefid.Controllers.Point.PointController;
+import irysc.gachesefid.Controllers.Question.QuestionController;
+import irysc.gachesefid.Controllers.Question.Utilities;
+import irysc.gachesefid.DB.*;
+import irysc.gachesefid.Dto.Quiz.ExamParticipantsResponse;
+import irysc.gachesefid.Exception.InvalidFieldsException;
+import irysc.gachesefid.Kavenegar.utils.PairValue;
+import irysc.gachesefid.Models.*;
+import irysc.gachesefid.Utility.Authorization;
+import irysc.gachesefid.Utility.Excel;
+import irysc.gachesefid.Utility.FileUtils;
+import irysc.gachesefid.Utility.PDF.PDFUtils;
+import irysc.gachesefid.Validator.EnumValidatorImp;
+import irysc.gachesefid.Validator.ObjectIdValidator;
+
+import java.io.File;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Random;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+
+import org.apache.poi.ss.usermodel.Row;
+import org.bson.Document;
+import org.bson.conversions.Bson;
+import org.bson.types.Binary;
+import org.bson.types.ObjectId;
+import org.json.JSONArray;
+import org.json.JSONObject;
+import org.springframework.web.multipart.MultipartFile;
 
 
 public class QuizController {
@@ -117,7 +141,7 @@ public class QuizController {
             List<Integer> choicesCounts = questions.getList("choices_counts", Integer.class);
 
             fillWithAnswerSheetDataPDFQuiz(jsonArray, questionStat, answers, marks, choicesCounts);
-            return generateSuccessMsg("data", jsonArray);
+            return generateSuccessMsg(jsonArray);
 
         } catch (Exception x) {
             return generateErr(x.getMessage());
@@ -130,15 +154,16 @@ public class QuizController {
 
             Document quiz = hasAccess(db, userId, quizId);
 
-            if (!(boolean) quiz.getOrDefault("pdf_quiz", false))
+            if (!((boolean) quiz.getOrDefault("pdf_quiz", false)))
                 return generateErr("این متد تنها برای آزمون\u200Cهای PDF ای قابل فراحوانی می باشد");
 
             String base = db instanceof SchoolQuizRepository ?
                     SchoolQuizRepository.FOLDER : IRYSCQuizRepository.FOLDER;
 
-            return generateSuccessMsg("data", new JSONObject()
-                    .put("file", quiz.containsKey("question_file") ? STATICS_SERVER + base + "/" + quiz.getString("question_file") : "")
-                    .put("qNo", quiz.getOrDefault("q_no", 0))
+            return generateSuccessMsg(
+                    new JSONObject()
+                            .put("file", quiz.containsKey("question_file") ? STATICS_SERVER + base + "/" + quiz.getString("question_file") : "")
+                            .put("qNo", quiz.getOrDefault("q_no", 0))
             );
 
         } catch (InvalidFieldsException e) {
@@ -153,7 +178,7 @@ public class QuizController {
 
             Document quiz = hasAccess(db, userId, quizId);
 
-            if (!(boolean) quiz.getOrDefault("pdf_quiz", false))
+            if (!((boolean) quiz.getOrDefault("pdf_quiz", false)))
                 return generateErr("این متد تنها برای آزمون\u200Cهای PDF ای قابل فراحوانی می باشد");
 
             String base = db instanceof SchoolQuizRepository ?
@@ -174,7 +199,7 @@ public class QuizController {
                 data.put("choicesCount", new ArrayList<>());
             }
 
-            return generateSuccessMsg("data", data);
+            return generateSuccessMsg(data);
 
         } catch (InvalidFieldsException e) {
             return generateErr(e.getMessage());
@@ -207,7 +232,7 @@ public class QuizController {
 
             Document quiz = hasAccess(db, userId, quizId);
 
-            if (!(boolean) quiz.getOrDefault("pdf_quiz", false))
+            if (!((boolean) quiz.getOrDefault("pdf_quiz", false)))
                 return generateErr("این متد برای این نوع از آزمون قابل فراخوانی نیست");
 
             if (quiz.getLong("start") < System.currentTimeMillis())
@@ -241,7 +266,7 @@ public class QuizController {
 
             Document quiz = hasAccess(db, userId, quizId);
 
-            if (!(boolean) quiz.getOrDefault("pdf_quiz", false))
+            if (!((boolean) quiz.getOrDefault("pdf_quiz", false)))
                 return generateErr("این متد برای این نوع از آزمون قابل فراخوانی نیست");
 
             if (quiz.getLong("start") < System.currentTimeMillis())
@@ -381,49 +406,49 @@ public class QuizController {
     }
 
     public static String getGradesAndBranches(Common db, ObjectId quizId, ObjectId userId) {
-
         try {
-
             Document quiz = hasAccess(db, userId, quizId);
-
             Document questions = quiz.get("questions", Document.class);
-
             List<ObjectId> subjectIds = questions.containsKey("subjects") ?
                     questions.getList("subjects", ObjectId.class) : new ArrayList<>();
 
-            List<ObjectId> selectedGrades = new ArrayList<>();
-            List<ObjectId> selectedLessons = new ArrayList<>();
-
-            if (subjectIds.size() > 0) {
-                List<Document> subjects = subjectRepository.findByIds(subjectIds, true);
-                if (subjects != null) {
-                    selectedGrades.addAll(subjects.stream()
-                            .map(document -> document.get("grade", Document.class).getObjectId("_id"))
-                            .collect(Collectors.toList())
-                    );
-                    selectedLessons.addAll(subjects.stream()
-                            .map(document -> document.get("lesson", Document.class).getObjectId("_id"))
-                            .collect(Collectors.toList())
-                    );
-                }
-            }
-
-            JSONArray jsonArray = new JSONArray();
-
-            ArrayList<Document> docs = gradeRepository.find(null, null);
-            HashMap<ObjectId, JSONArray> subjectsInLesson = new HashMap<>();
-
-            for (Document doc : docs)
-                fillGradeJSON(jsonArray, doc, selectedGrades, selectedLessons, false, subjectsInLesson);
-
-            docs = branchRepository.find(null, null);
-            for (Document doc : docs)
-                fillGradeJSON(jsonArray, doc, selectedGrades, selectedLessons, true, subjectsInLesson);
-
-            return generateSuccessMsg("data", jsonArray);
+            return gradesAndBranches(subjectIds);
         } catch (InvalidFieldsException e) {
             return generateErr(e.getMessage());
         }
+    }
+
+    static String gradesAndBranches(List<?> subjectIds) {
+        List<ObjectId> selectedGrades = new ArrayList<>();
+        List<ObjectId> selectedLessons = new ArrayList<>();
+
+        if (subjectIds.size() > 0) {
+            List<Document> subjects = subjectRepository.findByIds(new ArrayList<>(subjectIds), true, null);
+            if (subjects != null) {
+                selectedGrades.addAll(subjects.stream()
+                        .map(document -> document.get("grade", Document.class).getObjectId("_id"))
+                        .collect(Collectors.toList())
+                );
+                selectedLessons.addAll(subjects.stream()
+                        .map(document -> document.get("lesson", Document.class).getObjectId("_id"))
+                        .collect(Collectors.toList())
+                );
+            }
+        }
+
+        JSONArray jsonArray = new JSONArray();
+
+        ArrayList<Document> docs = gradeRepository.find(null, null);
+        HashMap<ObjectId, JSONArray> subjectsInLesson = new HashMap<>();
+
+        for (Document doc : docs)
+            fillGradeJSON(jsonArray, doc, selectedGrades, selectedLessons, false, subjectsInLesson);
+
+        docs = branchRepository.find(null, null);
+        for (Document doc : docs)
+            fillGradeJSON(jsonArray, doc, selectedGrades, selectedLessons, true, subjectsInLesson);
+
+        return generateSuccessMsg(jsonArray);
     }
 
     public static String getPDFQuizInfo(Common db, ObjectId quizId, ObjectId userId) {
@@ -432,7 +457,7 @@ public class QuizController {
 
             Document quiz = hasAccess(db, userId, quizId);
 
-            if (!(boolean) quiz.getOrDefault("pdf_quiz", false))
+            if (!((boolean) quiz.getOrDefault("pdf_quiz", false)))
                 return generateErr("این متد تنها برای آزمون\u200Cهای PDF ای قابل فراحوانی می باشد");
 
             Document questions = quiz.get("questions", Document.class);
@@ -466,7 +491,7 @@ public class QuizController {
             data.put("answers", answers);
             data.put("marks", marks);
 
-            return generateSuccessMsg("data", data);
+            return generateSuccessMsg(data);
 
         } catch (InvalidFieldsException e) {
             return generateErr(e.getMessage());
@@ -494,7 +519,7 @@ public class QuizController {
 
             Document quiz = hasAccess(db, userId, quizId);
 
-            if (!(boolean) quiz.getOrDefault("pdf_quiz", false))
+            if (!((boolean) quiz.getOrDefault("pdf_quiz", false)))
                 return generateErr("این متد برای این نوع از آزمون قابل فراخوانی نیست");
 
             if (quiz.getLong("start") < System.currentTimeMillis())
@@ -594,42 +619,36 @@ public class QuizController {
         if (quiz == null)
             return JSON_NOT_VALID_ID;
 
-        return generateSuccessMsg("data", new JSONObject()
-                .put("cropped", quiz.getOrDefault("cropped", false))
-                .put("logs", quiz.getOrDefault("logs", ""))
+        return generateSuccessMsg(
+                new JSONObject()
+                        .put("cropped", quiz.getOrDefault("cropped", false))
+                        .put("logs", quiz.getOrDefault("logs", ""))
         );
     }
 
     public static String getDistinctTags() {
-        return generateSuccessMsg("data",
-                iryscQuizRepository.distinctTags("tags")
-        );
+        return generateSuccessMsg(new JSONArray(iryscQuizRepository.tags()));
     }
 
     public static String getAllQuizzesDigest(Boolean isOpenQuizzesNeeded) {
 
         JSONArray all = new JSONArray();
-        ArrayList<Document> quizzes = iryscQuizRepository.find(null, null);
-
-        for (Document quiz : quizzes) {
-
+        List<ExamMetadata> quizzes = iryscQuizRepository.metadata(null, JUST_TITLE, null, 0, 0);
+        for (ExamMetadata quiz : quizzes) {
             JSONObject jsonObject1 = new JSONObject()
-                    .put("id", quiz.getObjectId("_id").toString())
-                    .put("name", quiz.getString("title") + " در آزمون\u200Cهای آیریسک")
+                    .put("id", quiz.getId().toString())
+                    .put("name", quiz.getTitle() + " در آزمون\u200Cهای آیریسک")
                     .put("mode", "irysc");
 
             all.put(jsonObject1);
         }
 
         if (isOpenQuizzesNeeded == null || isOpenQuizzesNeeded) {
-
-            quizzes = openQuizRepository.find(null, null);
-
-            for (Document quiz : quizzes) {
-
+            quizzes = openQuizRepository.metadata(null, JUST_TITLE, null, 0, 0);
+            for (ExamMetadata quiz : quizzes) {
                 JSONObject jsonObject1 = new JSONObject()
-                        .put("id", quiz.getObjectId("_id").toString())
-                        .put("name", quiz.getString("title") + " در آزمون\u200Cهای باز")
+                        .put("id", quiz.getId().toString())
+                        .put("name", quiz.getTitle() + " در آزمون\u200Cهای باز")
                         .put("mode", "open");
 
                 all.put(jsonObject1);
@@ -637,7 +656,7 @@ public class QuizController {
 
         }
 
-        return generateSuccessMsg("data", all);
+        return generateSuccessMsg(all);
     }
 
     public static String getAllContentQuizzesDigest() {
@@ -654,7 +673,43 @@ public class QuizController {
             all.put(jsonObject1);
         }
 
-        return generateSuccessMsg("data", all);
+        return generateSuccessMsg(all);
+    }
+
+    public static ExamMetadata createMetadata(ObjectId userId, JSONObject data) throws InvalidFieldsException {
+        Document fields = new Document();
+        for (String key : data.keySet()) {
+            if (key.equalsIgnoreCase("tags") || key.equalsIgnoreCase("kind")) continue;
+            fields.put(CaseFormat.UPPER_CAMEL.to(CaseFormat.LOWER_UNDERSCORE, key), data.get(key));
+        }
+        Utility.isValid(fields);
+        if (fields.get("price") instanceof String) {
+            try {
+                fields.put("price", Integer.parseInt(fields.getString("price")));
+            } catch (NumberFormatException failure) {
+                fields.put("price", 0);
+            }
+        }
+        List<String> tags = new ArrayList<>();
+        if (data.has("tags")) {
+            for (int i = 0; i < data.getJSONArray("tags").length(); i++) {
+                tags.add(data.getJSONArray("tags").getString(i));
+            }
+        }
+        ExamMetadata metadata = StorageModel.fromMap(fields, ExamMetadata.class);
+        metadata.setId(null);
+        metadata.setReportVersion(null);
+        metadata.setRegistered(0);
+        metadata.setRemovedQuestions(new ArrayList<>());
+        metadata.setAttaches(new ArrayList<>());
+        metadata.setCreatedBy(userId);
+        metadata.setCreatedAt(System.currentTimeMillis());
+        metadata.setQuestions(new ExamQuestions());
+        metadata.setVisibility(true);
+        metadata.setTags(tags);
+        if (metadata.getMode() == null) metadata.setMode(KindQuiz.REGULAR);
+        if (metadata.getMode() == KindQuiz.TASHRIHI) metadata.setCorrectors(new ArrayList<>());
+        return metadata;
     }
 
     public static Document store(ObjectId userId, JSONObject data, String mode
@@ -784,17 +839,13 @@ public class QuizController {
             QuizAbstract quizAbstract = null;
 
             if (db instanceof HWRepository)
-                return generateSuccessMsg("data",
+                return generateSuccessMsg(
                         new RegularQuizController().convertHWDocToJSON(quiz, false, null)
                 );
 
-            if (db instanceof IRYSCQuizRepository ||
-                    db instanceof SchoolQuizRepository
+            if (db instanceof SchoolQuizRepository
             )
                 quizAbstract = new RegularQuizController();
-
-            else if (db instanceof OpenQuizRepository)
-                quizAbstract = new OpenQuiz();
 
             else if (db instanceof EscapeQuizRepository)
                 quizAbstract = new EscapeQuizController();
@@ -987,7 +1038,7 @@ public class QuizController {
                 );
             }
 
-            return generateSuccessMsg("data", jsonArray);
+            return generateSuccessMsg(jsonArray);
 
         } catch (InvalidFieldsException e) {
             return generateErr(e.getMessage());
@@ -1012,7 +1063,7 @@ public class QuizController {
             if (quiz.getBoolean("database") && !quiz.getBoolean("pdf_quiz", false)) {
                 List<Document> questions = (List<Document>) p.getValue();
                 PairValue res = calcPrice(questions, studentsCount, false);
-                total = (int) ((double) res.getKey());
+                total = (int) (double) res.getKey();
             } else {
                 int price = (int) p.getValue();
                 total = studentsCount * price;
@@ -1023,7 +1074,7 @@ public class QuizController {
                 quiz.put("price", total);
                 schoolQuizRepository.replaceOne(quizId, quiz);
 
-                return generateSuccessMsg("data", new JSONObject().put("status", "ready"));
+                return generateSuccessMsg(new JSONObject().put("status", "ready"));
             }
 
             long curr = System.currentTimeMillis();
@@ -1040,8 +1091,7 @@ public class QuizController {
             if (offDoc != null) {
 
                 double offAmount =
-                        offDoc.getString("type").equals(OffCodeTypes.PERCENT.getName()) ?
-                                shouldPayDouble * offDoc.getInteger("amount") / 100.0 :
+                        offDoc.getString("type").equals(OffCodeTypes.PERCENT.getName()) ? (shouldPayDouble * offDoc.getInteger("amount")) / 100.0 :
                                 offDoc.getInteger("amount");
 
                 jsonObject.put("off", offAmount);
@@ -1063,7 +1113,7 @@ public class QuizController {
             shouldPayDouble = Math.max(0, shouldPayDouble);
             jsonObject.put("shouldPay", (int) shouldPayDouble);
 
-            return generateSuccessMsg("data", jsonObject);
+            return generateSuccessMsg(jsonObject);
 
         } catch (InvalidFieldsException e) {
             return generateErr(e.getMessage());
@@ -1124,8 +1174,7 @@ public class QuizController {
 
             if (offDoc != null) {
                 offAmount +=
-                        offDoc.getString("type").equals(OffCodeTypes.PERCENT.getName()) ?
-                                shouldPayDouble * offDoc.getInteger("amount") / 100.0 :
+                        offDoc.getString("type").equals(OffCodeTypes.PERCENT.getName()) ? (shouldPayDouble * offDoc.getInteger("amount")) / 100.0 :
                                 offDoc.getInteger("amount")
                 ;
                 shouldPayDouble = total - offAmount;
@@ -1259,12 +1308,7 @@ public class QuizController {
 
         for (Document quiz : docs) {
 
-            if (db instanceof IRYSCQuizRepository) {
-                if (quiz.getOrDefault("mode", "regular").toString().equalsIgnoreCase(KindQuiz.TASHRIHI.getName()))
-                    quizAbstract = new TashrihiQuizController();
-                else
-                    quizAbstract = new RegularQuizController();
-            } else if (db instanceof ContentQuizRepository)
+            if (db instanceof ContentQuizRepository)
                 quizAbstract = new ContentQuizController();
             else if (db instanceof OnlineStandQuizRepository)
                 quizAbstract = new OnlineStandingController();
@@ -1281,7 +1325,7 @@ public class QuizController {
                 jsonArray.put(quizAbstract.convertDocToJSON(quiz, true, true, false, false));
         }
 
-        return generateSuccessMsg("data", jsonArray);
+        return generateSuccessMsg(jsonArray);
 
     }
 
@@ -1293,9 +1337,7 @@ public class QuizController {
             Document quiz = hasAccess(db, userId, quizId);
             QuizAbstract quizAbstract;
 
-            if (db instanceof OpenQuizRepository)
-                quizAbstract = new OpenQuiz();
-            else if (db instanceof EscapeQuizRepository)
+            if (db instanceof EscapeQuizRepository)
                 quizAbstract = new EscapeQuizController();
             else if (KindQuiz.REGULAR.getName().equals(quiz.getOrDefault("mode", "regular").toString()))
                 quizAbstract = new RegularQuizController();
@@ -1447,17 +1489,13 @@ public class QuizController {
             QuizAbstract quizAbstract = null;
 
             if (db instanceof HWRepository)
-                return generateSuccessMsg("data",
+                return generateSuccessMsg(
                         new RegularQuizController().convertHWDocToJSON(quiz, false, null)
                 );
 
-            if (db instanceof IRYSCQuizRepository ||
-                    db instanceof SchoolQuizRepository
+            if (db instanceof SchoolQuizRepository
             )
                 quizAbstract = new RegularQuizController();
-
-            else if (db instanceof OpenQuizRepository)
-                quizAbstract = new OpenQuiz();
 
             else if (db instanceof ContentQuizRepository)
                 quizAbstract = new ContentQuizController();
@@ -1469,8 +1507,7 @@ public class QuizController {
                 quizAbstract = new EscapeQuizController();
 
             if (quizAbstract != null) {
-                return generateSuccessMsg("data",
-                        quizAbstract.convertDocToJSON(quiz, false, true, false, false)
+                return generateSuccessMsg(quizAbstract.convertDocToJSON(quiz, false, true, false, false)
                 );
             }
 
@@ -1607,7 +1644,7 @@ public class QuizController {
             JSONArray jsonArray = Utilities.convertList(questionsList, true, true,
                     true, true, true, useFromDataset);
 
-            return generateSuccessMsg("data", jsonArray);
+            return generateSuccessMsg(jsonArray);
         } catch (InvalidFieldsException x) {
             return generateErr(
                     x.getMessage()
@@ -1661,18 +1698,111 @@ public class QuizController {
 
     }
 
-    public static String getParticipants(Common db,
-                                         ObjectId userId,
-                                         ObjectId quizId,
-                                         ObjectId studentId,
-                                         Boolean justMarked,
-                                         Boolean justNotMarked,
-                                         Boolean justAbsents,
-                                         Boolean justPresence) {
+    public static String getParticipantPurchases(SeparatedQuizRepository repository, ObjectId userId, ObjectId quizId) {
+        try {
+            hasImmutableMetadataAccess(repository, userId, quizId);
+            JSONArray rows = new JSONArray();
+            for (ExamPurchase purchase : repository.purchases(quizId)) {
+                rows.put(new JSONObject()
+                        .put("paid", purchase.getPaid())
+                        .put("registerAt", getSolarDate(purchase.getRegisteredAt()))
+                );
+            }
+            return generateSuccessMsg(rows);
+        } catch (InvalidFieldsException failure) {
+            return generateErr(failure.getMessage());
+        }
+    }
 
+    private static Bson participantFilter(ObjectId studentId, Boolean marked, Boolean unmarked, Boolean absent, Boolean present, Boolean rated) {
+        List<Bson> filters = new ArrayList<>();
+        if (studentId != null) filters.add(eq("user_id", studentId));
+        if (Boolean.TRUE.equals(marked)) filters.add(ne("all_marked", false));
+        if (Boolean.TRUE.equals(unmarked)) filters.add(ne("all_marked", true));
+        if (Boolean.TRUE.equals(absent)) filters.add(exists("start_at", false));
+        if (Boolean.TRUE.equals(present)) filters.add(exists("start_at"));
+        if (Boolean.TRUE.equals(rated)) filters.add(ne("rate", null));
+        return filters.isEmpty() ? new Document() : and(filters);
+    }
+
+    private static JSONArray participantRows(ExamMetadataView quiz, List<ExamParticipant> participants) {
+        Map<Object, ExamCorrectorView> assignments = new HashMap<>();
+        Map<Object, Document> correctors = new HashMap<>();
+        if (quiz.getCorrectors() != null) for (ExamCorrectorView corrector : quiz.getCorrectors()) {
+            if (corrector.getStudents() == null) continue;
+            for (Object student : corrector.getStudents()) assignments.putIfAbsent(student, corrector);
+            if (!correctors.containsKey(corrector.getUserId()))
+                correctors.put(corrector.getUserId(), userRepository.findById((ObjectId) corrector.getUserId()));
+        }
+        JSONArray rows = new JSONArray();
+        for (ExamParticipant participant : participants) {
+            JSONObject row = ExamResponses.participant(participant, quiz.getMode() == KindQuiz.TASHRIHI);
+            ExamCorrectorView assignment = assignments.get(participant.getUserId());
+            if (assignment != null) {
+                Document corrector = correctors.get(assignment.getUserId());
+                if (corrector != null)
+                    row.put("corrector", corrector.getString("first_name") + " " + corrector.getString("last_name"))
+                            .put("correctorId", assignment.getId().toString());
+            }
+            rows.put(row);
+        }
+        return rows;
+    }
+
+    public static String getParticipantPage(
+            SeparatedQuizRepository repository, ObjectId quizId, ObjectId studentId,
+            Boolean justMarked, Boolean justNotMarked, Boolean justAbsents,
+            Boolean justPresence, Boolean justRated, Integer pageIndex, Integer pageSize
+    ) {
+        int page = pageIndex == null ? 1 : pageIndex, size = pageSize == null ? 20 : pageSize;
+        if (page < 1 || size < 1 || size > 100 || (long) (page - 1) * size > Integer.MAX_VALUE)
+            return JSON_NOT_VALID_PARAMS;
+        try {
+            ImmutableExamMetadata quiz = hasImmutableMetadataAccess(repository, null, quizId);
+            ExamParticipantPage result = repository.participants(
+                    quizId,
+                    participantFilter(studentId, justMarked, justNotMarked, justAbsents, justPresence, justRated),
+                    page,
+                    size
+            );
+            return generateSuccessMsg(
+                    new ExamParticipantsResponse(
+                            participantRows(quiz, result.getRows()),
+                            result.getTotal(),
+                            result.getRegistered(),
+                            page,
+                            size
+                    ).toJSON());
+        } catch (InvalidFieldsException failure) {
+            return generateErr(failure.getMessage());
+        }
+    }
+
+    public static String getParticipants(
+            SeparatedQuizRepository repository, ObjectId quizId, ObjectId studentId,
+            Boolean justMarked, Boolean justNotMarked, Boolean justAbsents, Boolean justPresence
+    ) {
+        try {
+            ImmutableExamMetadata quiz = hasImmutableMetadataAccess(repository, null, quizId);
+            return generateSuccessMsg("students", participantRows(quiz, repository.participants(quizId,
+                    participantFilter(studentId, justMarked, justNotMarked, justAbsents, justPresence, null))));
+        } catch (InvalidFieldsException failure) {
+            return generateErr(failure.getMessage());
+        }
+    }
+
+    public static String getParticipants(
+            Common db,
+            ObjectId userId,
+            ObjectId quizId,
+            ObjectId studentId,
+            Boolean justMarked,
+            Boolean justNotMarked,
+            Boolean justAbsents,
+            Boolean justPresence
+    ) {
         try {
             Document quiz = hasAccess(db, userId, quizId);
-
             JSONArray jsonArray = new JSONArray();
 
             List<Document> students = quiz.getList("students", Document.class);
@@ -1682,21 +1812,16 @@ public class QuizController {
             if (quiz.getOrDefault("mode", "regular").toString().equalsIgnoreCase(KindQuiz.TASHRIHI.getName()) &&
                     quiz.containsKey("correctors")
             ) {
-
                 correctors = new HashMap<>();
-
                 correctorDocs = quiz.getList("correctors", Document.class);
                 for (Document doc : correctorDocs) {
-
                     Document user = userRepository.findById(doc.getObjectId("user_id"));
-
                     if (user != null)
                         correctors.put(doc.getObjectId("_id"), user.getString("first_name") + " " + user.getString("last_name"));
                 }
             }
 
             for (Document student : students) {
-
                 if (studentId != null && !student.getObjectId("_id").equals(studentId))
                     continue;
 
@@ -1718,7 +1843,7 @@ public class QuizController {
                 )
                     continue;
 
-                Document user = userRepository.findById(student.getObjectId("_id"));
+                Document user = student.containsKey("_user") ? student.get("_user", Document.class) : userRepository.findById(student.getObjectId("_id"));
                 if (user == null)
                     continue;
 
@@ -1805,6 +1930,7 @@ public class QuizController {
             }
         }
 
+        if (!hasAccepted && student.containsKey("_hasAnswers")) hasAccepted = student.getBoolean("_hasAnswers");
         if (!hasAccepted && student.containsKey("answers")) {
 
             List<Document> tmp = student.getList("answers", Document.class);
@@ -2107,14 +2233,28 @@ public class QuizController {
 
     }
 
+    public static File generateQuestionPDF(SeparatedQuizRepository repository, ObjectId owner, ObjectId exam) {
+        try {
+            ImmutableExamMetadata quiz = hasImmutableMetadataAccess(repository, owner, exam);
+            ArrayList<String> files = new ArrayList<>();
+            if (quiz.getQuestions() != null && quiz.getQuestions().getIds() != null) {
+                for (Document question : questionRepository.findByIds(quiz.getQuestions().getIds(), true, new Document("question_file", 1))) {
+                    if (question != null)
+                        files.add(uploadDir + QuestionRepository.FOLDER + "/" + question.getString("question_file"));
+                }
+            }
+            return PDFUtils.createExam(files, uploadDir + IRYSCQuizRepository.FOLDER + "/" + exam + ".pdf",
+                    quiz.getTitle(), quiz.getStart(), () -> ExamResponses.duration(quiz), null, null);
+        } catch (Exception failure) { return null; }
+    }
+
     public static File generateQuestionPDF(Common db, ObjectId userId,
                                            ObjectId quizId) {
         try {
             Document doc = hasAccess(db, userId, quizId);
             String prefix = uploadDir;
 
-            String folder = db instanceof IRYSCQuizRepository ?
-                    prefix + IRYSCQuizRepository.FOLDER + "/" :
+            String folder = 
                     prefix + SchoolQuizRepository.FOLDER + "/";
 
             String schoolName = null;
@@ -2599,6 +2739,27 @@ public class QuizController {
         }
     }
 
+    public static String finalizeQuizResult(ObjectId quizId, SeparatedQuizRepository repository) {
+        try {
+            ExamMetadata metadata = repository.metadata(quizId);
+            ExamReportData report = repository.report(quizId, null);
+            if (metadata == null) return JSON_NOT_VALID_ID;
+            if (report == null || report.getReportStatus() != ExamReportStatus.READY) return generateErr("ابتدا باید جدول تراز آزمون ساخته شود.");
+            List<ObjectId> ids = metadata.getQuestions().getIds().stream().map(ObjectId.class::cast).collect(Collectors.toList());
+            ArrayList<Document> questions = questionRepository.findByIds(ids, true);
+            if (!(report.getQuestionStat() instanceof List) || questions == null || ((List<?>) report.getQuestionStat()).size() != questions.size()) return JSON_NOT_UNKNOWN;
+            Utilities.updateQuestionsStat(questions, (List<Binary>) report.getQuestionStat());
+            Document config = getConfig();
+            if ((config.getInteger("quiz_money", 0) > 0) || ((Number) config.getOrDefault("quiz_coin", 0)).doubleValue() > 0) {
+                List<ExamRanking> rankings = report.getRankingList();
+                String date = irysc.gachesefid.Utility.Utility.getSolarDate(metadata.getStart()).split(" ")[0];
+                for (int i = 0; rankings != null && i < Math.min(5, rankings.size()); i++)
+                    giveQuizGiftToUser((ObjectId) rankings.get(i).getUserId(), config, i + 1, date, metadata.getTitle(), quizId);
+            }
+            return JSON_OK;
+        } catch (Exception failure) { return generateErr(failure.getMessage()); }
+    }
+
     public static String finalizeQuizResult(ObjectId quizId, Common db) {
         try {
             Document quiz = hasAccess(db, null, quizId);
@@ -2633,6 +2794,7 @@ public class QuizController {
 
             ) {
                 List<Document> rankingList = quiz.getList("ranking_list", Document.class);
+                String rankingUserField =  "_id";
 
                 String date = irysc.gachesefid.Utility.Utility.getSolarDate(
                         quiz.getLong("start")
@@ -2640,27 +2802,27 @@ public class QuizController {
                 String quizName = quiz.getString("title");
 
                 if (rankingList.size() > 0)
-                    giveQuizGiftToUser(rankingList.get(0).getObjectId("_id"), config, 1,
+                    giveQuizGiftToUser(rankingList.get(0).getObjectId(rankingUserField), config, 1,
                             date, quizName, quizId
                     );
 
                 if (rankingList.size() > 1)
-                    giveQuizGiftToUser(rankingList.get(1).getObjectId("_id"), config, 2,
+                    giveQuizGiftToUser(rankingList.get(1).getObjectId(rankingUserField), config, 2,
                             date, quizName, quizId
                     );
 
                 if (rankingList.size() > 2)
-                    giveQuizGiftToUser(rankingList.get(2).getObjectId("_id"), config, 3,
+                    giveQuizGiftToUser(rankingList.get(2).getObjectId(rankingUserField), config, 3,
                             date, quizName, quizId
                     );
 
                 if (rankingList.size() > 3)
-                    giveQuizGiftToUser(rankingList.get(3).getObjectId("_id"), config, 4,
+                    giveQuizGiftToUser(rankingList.get(3).getObjectId(rankingUserField), config, 4,
                             date, quizName, quizId
                     );
 
                 if (rankingList.size() > 4)
-                    giveQuizGiftToUser(rankingList.get(4).getObjectId("_id"), config, 5,
+                    giveQuizGiftToUser(rankingList.get(4).getObjectId(rankingUserField), config, 5,
                             date, quizName, quizId
                     );
             }
@@ -2684,16 +2846,12 @@ public class QuizController {
             return;
 
         if (rank < 4) {
-            if (
-                    (config.containsKey("quiz_money") &&
-                            config.getInteger("quiz_money") > 0)
-            )
+            if (config.containsKey("quiz_money") &&
+                    config.getInteger("quiz_money") > 0)
                 user.put("money", ((Number) user.get("money")).doubleValue() + config.getInteger("quiz_money"));
 
-            if (
-                    (config.containsKey("quiz_coin") &&
-                            config.getDouble("quiz_coin") > 0)
-            )
+            if (config.containsKey("quiz_coin") &&
+                    config.getDouble("quiz_coin") > 0)
                 user.put("coin", ((Number) user.get("coin")).doubleValue() +
                         config.getDouble("quiz_coin"));
 
@@ -2748,7 +2906,7 @@ public class QuizController {
                             gt("end_registry", curr)
                     )
             ));
-            if(key != null) {
+            if (key != null) {
                 filters.add(regex("title", Pattern.compile(Pattern.quote(key), Pattern.CASE_INSENSITIVE)));
             }
         } else {
@@ -2784,7 +2942,7 @@ public class QuizController {
                 jsonArray.put(quizAbstract.convertDocToJSON(doc, true, isAdmin, false, true));
             }
 
-            return generateSuccessMsg("data", new JSONObject()
+            return generateSuccessMsg(new JSONObject()
                     .put("items", jsonArray)
             );
         } else {
@@ -2798,7 +2956,7 @@ public class QuizController {
                 jsonArray.put(quizAbstract.convertDocToJSON(doc, true, isAdmin, false, true));
             }
 
-            return generateSuccessMsg("data", new JSONObject()
+            return generateSuccessMsg(new JSONObject()
                     .put("items", jsonArray)
                     .put("tags", db.distinctTags("tags"))
             );
@@ -2813,53 +2971,41 @@ public class QuizController {
 
         filters.add(eq("visibility", true));
         filters.add(lt("end", curr));
-        filters.add(exists("report_status"));
-        filters.add(exists("ranking_list"));
-        filters.add(eq("report_status", "ready"));
+        List<Map.Entry<Long, JSONObject>> cards = new ArrayList<>();
+        for (ExamSummary summary : iryscQuizRepository.readySummaries(and(filters), QUIZ_DIGEST, Sorts.descending("created_at"))) {
+            ExamMetadata exam = summary.getMetadata();
+            cards.add(Map.entry(exam.getStart() == null ? 0L : exam.getStart(),
+                    ExamResponses.quiz(exam, AllKindQuiz.IRYSC, summary.getReportStatus(), true, false, false, false)));
+        }
 
-        ArrayList<Document> docs = iryscQuizRepository.find(and(filters), QUIZ_DIGEST, Sorts.descending("created_at"));
-        docs.addAll(escapeQuizRepository.find(and(
+        ArrayList<Document> docs = escapeQuizRepository.find(and(
                 eq("visibility", true),
                 lt("end", curr),
                 exists("ranking")
-        ), null));
+        ), null);
 
         docs.addAll(onlineStandQuizRepository.find(and(
                 eq("visibility", true),
                 lt("end", curr)
         ), null));
 
-        long zero = 0;
-        docs.sort((document, t1) -> ((long) document.getOrDefault("start", zero) - (long) t1.getOrDefault("start", zero)) > 0 ? 1 : -1);
-
-        JSONArray jsonArray = new JSONArray();
-
-        RegularQuizController regularQuizController = new RegularQuizController();
-        TashrihiQuizController tashrihiQuizController = new TashrihiQuizController();
         EscapeQuizController escapeQuizController = new EscapeQuizController();
         OnlineStandingController onlineStandingController = new OnlineStandingController();
-
-        QuizAbstract quizAbstract;
-
-        for (int i = docs.size() - 1; i >= 0; i--) {
-
-            Document doc = docs.get(i);
-
-            if (doc.containsKey("max_teams"))
-                quizAbstract = onlineStandingController;
-            else if (!doc.containsKey("launch_mode") && !doc.containsKey("minus_mark"))
-                quizAbstract = escapeQuizController;
-            else if (doc.getString("mode").equalsIgnoreCase(KindQuiz.REGULAR.getName()))
-                quizAbstract = regularQuizController;
-            else
-                quizAbstract = tashrihiQuizController;
-
-            JSONObject tmp = quizAbstract.convertDocToJSON(doc, true, false, false, false);
-            tmp.remove("price");
-            jsonArray.put(tmp);
+        for (Document doc : docs) {
+            QuizAbstract controller = doc.containsKey("max_teams") ? onlineStandingController : escapeQuizController;
+            cards.add(Map.entry(doc.getLong("start") == null ? 0L : doc.getLong("start"),
+                    controller.convertDocToJSON(doc, true, false, false, false)));
         }
 
-        return generateSuccessMsg("data", jsonArray);
+        cards.sort(Map.Entry.comparingByKey(Comparator.reverseOrder()));
+        JSONArray jsonArray = new JSONArray();
+        for (Map.Entry<Long, JSONObject> entry : cards) {
+            JSONObject card = entry.getValue();
+            card.remove("price");
+            jsonArray.put(card);
+        }
+
+        return generateSuccessMsg(jsonArray);
     }
 
     public static String getQuizAnswerSheet(Common db, ObjectId userId,
@@ -2886,7 +3032,7 @@ public class QuizController {
 //            if(answers.size() != marks.size())
 //                return JSON_NOT_UNKNOWN;
             fillWithAnswerSheetData(jsonArray, questionStat, answers, marks);
-            return generateSuccessMsg("data", jsonArray);
+            return generateSuccessMsg(jsonArray);
 
         } catch (Exception x) {
             return generateErr(x.getMessage());
@@ -2929,92 +3075,54 @@ public class QuizController {
         }
     }
 
-    public static String createTaraz(Common db, ObjectId userId,
-                                     ObjectId quizId) {
+    public static String createTaraz(SeparatedQuizRepository repository, ObjectId userId, ObjectId quizId) {
+        ExamRecord record = repository.attempts(quizId);
+        if (record == null) return JSON_NOT_VALID_ID;
+        if (userId != null && !userId.equals(record.getMetadata().getCreatedBy())) return JSON_NOT_ACCESS;
+        if (record.getMetadata().getEnd() != null && record.getMetadata().getEnd() > System.currentTimeMillis())
+            return generateErr("زمان ساخت نتایج هنوز فرانرسیده است.");
+        if (record.getMetadata().getMode() == KindQuiz.TASHRIHI) {
+            new TashrihiQuizController.Taraz(record, repository);
+        }
+        else {
+            new RegularQuizController.Taraz(record, repository);
+        }
+        if (repository.type() == AllKindQuiz.IRYSC) {
+            new Thread(() -> {
+                if (DEV_MODE && record.getMetadata().getMode() == KindQuiz.TASHRIHI) return;
+                List<ObjectId> userIds = record.getStudents().stream().map(student -> (ObjectId) student.getId()).collect(Collectors.toList());
+                List<Document> users = userRepository.findByIds(userIds, false);
+                String prefix = record.getMetadata().getTitle() + "_" + SERVER + "result/irysc/" + quizId + "/";
+                for (Document student : users) {
+                    if (!student.containsKey("mail")) continue;
+                    mailQueueRepository.insertOne(
+                            new Document("created_at", System.currentTimeMillis())
+                                    .append("status", "pending")
+                                    .append("mail", student.getString("mail"))
+                                    .append("name", student.getString("first_name") + " " + student.getString("last_name"))
+                                    .append("mode", "karname")
+                                    .append("msg", prefix + student.getObjectId("_id"))
+                    );
+                }
+            }).start();
+        }
+        return JSON_OK;
+    }
+
+    public static String createTaraz(ObjectId userId, ObjectId quizId) {
         try {
-
-            Document quiz = hasAccess(db, userId, quizId);
-            long curr = System.currentTimeMillis();
-
-            if (quiz.containsKey("end") && quiz.getLong("end") > curr)
+            Document quiz = hasAccess(schoolQuizRepository, userId, quizId);
+            if (quiz.containsKey("end") && quiz.getLong("end") > System.currentTimeMillis())
                 return generateErr("زمان ساخت نتایج هنوز فرانرسیده است.");
-
-            if (db instanceof OpenQuizRepository)
-                new RegularQuizController.Taraz(quiz, openQuizRepository);
-            else if (db instanceof SchoolQuizRepository) {
-                if (quiz.getBoolean("pdf_quiz", false))
-                    new RegularQuizController.Taraz().PDFQuizTaraz(quiz, schoolQuizRepository);
-                else
-                    new RegularQuizController.Taraz(quiz, schoolQuizRepository);
-            } else if (quiz.getOrDefault("mode", "regular").toString().equalsIgnoreCase(KindQuiz.TASHRIHI.getName())) {
-
-                new TashrihiQuizController().createTaraz(quiz);
-
-                new Thread(() -> {
-
-                    if (DEV_MODE)
-                        return;
-
-                    ArrayList<ObjectId> userIds = new ArrayList<>();
-
-                    for (Document doc : quiz.getList("students", Document.class))
-                        userIds.add(doc.getObjectId("_id"));
-
-                    List<Document> students = userRepository.findByIds(userIds, false);
-
-                    String prefix = quiz.getString("title") + "_" + SERVER + "result/irysc/" + quiz.getObjectId("_id").toString() + "/";
-
-                    for (Document student : students) {
-
-                        if (!student.containsKey("mail"))
-                            continue;
-
-                        mailQueueRepository.insertOne(
-                                new Document("created_at", System.currentTimeMillis())
-                                        .append("status", "pending")
-                                        .append("mail", student.getString("mail"))
-                                        .append("name", student.getString("first_name") + " " + student.getString("last_name"))
-                                        .append("mode", "karname")
-                                        .append("msg", prefix + student.getObjectId("_id").toString())
-                        );
-                    }
-
-                }).start();
-            } else {
-                new RegularQuizController().createTaraz(quiz);
-
-                new Thread(() -> {
-
-                    ArrayList<ObjectId> userIds = new ArrayList<>();
-
-                    for (Document doc : quiz.getList("students", Document.class))
-                        userIds.add(doc.getObjectId("_id"));
-
-                    List<Document> students = userRepository.findByIds(userIds, false);
-
-                    String prefix = quiz.getString("title") + "_" + SERVER + "result/irysc/" + quiz.getObjectId("_id").toString() + "/";
-
-                    for (Document student : students) {
-
-                        if (!student.containsKey("mail"))
-                            continue;
-
-                        mailQueueRepository.insertOne(
-                                new Document("created_at", System.currentTimeMillis())
-                                        .append("status", "pending")
-                                        .append("mail", student.getString("mail"))
-                                        .append("name", student.getString("first_name") + " " + student.getString("last_name"))
-                                        .append("mode", "karname")
-                                        .append("msg", prefix + student.getObjectId("_id").toString())
-                        );
-                    }
-
-                }).start();
+            if (quiz.getBoolean("pdf_quiz", false)) {
+                new RegularQuizController.Taraz().PDFQuizTaraz(quiz, schoolQuizRepository);
             }
-
+            else {
+                new RegularQuizController.Taraz(quiz, schoolQuizRepository);
+            }
             return JSON_OK;
-        } catch (Exception x) {
-            return JSON_NOT_ACCESS;
+        } catch (InvalidFieldsException failure) {
+            return generateErr(failure.getMessage());
         }
     }
 
@@ -3069,19 +3177,7 @@ public class QuizController {
         if (quiz == null)
             return JSON_NOT_VALID_ID;
 
-        if (db instanceof IRYSCQuizRepository) {
-
-//            if (quiz.containsKey("start") &&
-//                    quiz.getLong("start") < System.currentTimeMillis()
-//            )
-//                return generateErr("زمان آزمون موردنظر رسیده است و امکان حذف سوال از آزمون وجود ندارد.");
-
-        } else if (db instanceof OpenQuizRepository) {
-
-            if (quiz.getList("students", Document.class).size() > 0)
-                return generateErr("دانش آموز/دانش آموزانی در این آزمون شرکت کرده اند و امکان حذف سوال وجود ندارد.");
-
-        }
+        
 
         JSONArray removeIds = new JSONArray();
         JSONArray excepts = new JSONArray();
@@ -3108,20 +3204,7 @@ public class QuizController {
             removeIds.put(qId);
             removed.add(qId);
 
-            if (db instanceof IRYSCQuizRepository) {
-
-                Document question = questionRepository.findById(qId);
-
-                if (question == null)
-                    continue;
-
-                int used = (int) question.getOrDefault("used", 0);
-
-                questionRepository.updateOne(
-                        question.getObjectId("_id"),
-                        set("used", used - 1)
-                );
-            }
+            
 
         }
 
@@ -3149,7 +3232,7 @@ public class QuizController {
         questions.put("_ids", newQuestionsIds);
 
         if (db instanceof SchoolQuizRepository &&
-                !(boolean) quiz.getOrDefault("database", true)
+                !((boolean) quiz.getOrDefault("database", true))
         )
             questions.put("answers",
                     Utility.getSchoolAnswersByteArr(newQuestionsIds)
@@ -3168,17 +3251,10 @@ public class QuizController {
     }
 
     public static void calcQuestionsAgain(ObjectId quizId) {
-        Document quiz = iryscQuizRepository.findById(quizId);
-        if(quiz == null)
-            return;
-
-        Document questions = quiz.get("questions", Document.class);
-        questions.put("answers",
-                Utility.getAnswersByteArr(questions.getList("_ids", ObjectId.class))
-        );
-
-        quiz.put("questions", questions);
-        iryscQuizRepository.replaceOne(quizId, quiz);
+        ImmutableExamMetadata metadata = iryscQuizRepository.immutableMetadata(quizId);
+        if (metadata == null || metadata.getQuestions() == null) return;
+        List<ObjectId> ids = metadata.getQuestions().getIds().stream().map(ObjectId.class::cast).collect(Collectors.toList());
+        iryscQuizRepository.updateSettings(quizId, new Document("questions.answers", new Binary(Utility.getAnswersByteArr(ids))));
     }
 
     public static String rates(Common db, ObjectId quizId) {
@@ -3209,7 +3285,7 @@ public class QuizController {
             data.put(jsonObject);
         }
 
-        return generateSuccessMsg("data", data);
+        return generateSuccessMsg(data);
     }
 
     private static class SchoolRecpRow {

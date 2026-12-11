@@ -1,5 +1,13 @@
 package irysc.gachesefid.Service.advice;
 
+import static com.mongodb.client.model.Filters.*;
+import static com.mongodb.client.model.Updates.set;
+import static irysc.gachesefid.Controllers.Advisor.Utility.validateDay;
+import static irysc.gachesefid.Main.GachesefidApplication.*;
+import static irysc.gachesefid.Service.advice.ScheduleUtils.*;
+import static irysc.gachesefid.Utility.StaticValues.*;
+import static irysc.gachesefid.Utility.Utility.*;
+
 import com.mongodb.client.model.Sorts;
 import irysc.gachesefid.DB.UserRepository;
 import irysc.gachesefid.Exception.InvalidFieldsException;
@@ -8,23 +16,14 @@ import irysc.gachesefid.Utility.Authorization;
 import irysc.gachesefid.Utility.JalaliCalendar;
 import irysc.gachesefid.Utility.PDF.PDFUtils;
 import irysc.gachesefid.Utility.Utility;
+import java.io.File;
+import java.util.*;
 import org.bson.Document;
 import org.bson.conversions.Bson;
 import org.bson.types.ObjectId;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import org.springframework.stereotype.Service;
-
-import java.io.File;
-import java.util.*;
-
-import static com.mongodb.client.model.Filters.*;
-import static com.mongodb.client.model.Updates.set;
-import static irysc.gachesefid.Controllers.Advisor.Utility.validateDay;
-import static irysc.gachesefid.Main.GachesefidApplication.*;
-import static irysc.gachesefid.Service.advice.ScheduleUtils.*;
-import static irysc.gachesefid.Utility.StaticValues.*;
-import static irysc.gachesefid.Utility.Utility.*;
 
 @Service
 public class ScheduleService {
@@ -372,13 +371,14 @@ public class ScheduleService {
             scheduleRepository.replaceOne(schedule.getObjectId("_id"), schedule);
         else {
             ObjectId scheduleId = scheduleRepository.insertOneWithReturnId(schedule);
-            return generateSuccessMsg("data", new JSONObject()
+            return generateSuccessMsg(
+                new JSONObject()
                     .put("scheduleId", scheduleId.toString())
                     .put("id", newId.toString())
             );
         }
 
-        return generateSuccessMsg("data", new JSONObject()
+        return generateSuccessMsg(new JSONObject()
                 .put("id", newId.toString())
         );
     }
@@ -471,7 +471,7 @@ public class ScheduleService {
                 );
         }
 
-        return generateSuccessMsg("data", jsonObject);
+        return generateSuccessMsg(jsonObject);
     }
 
     public String getStudentSchedulesDigest(ObjectId studentId) {
@@ -489,7 +489,7 @@ public class ScheduleService {
                     .put("item", schedule.getString("week_start_at"))
             );
 
-        return generateSuccessMsg("data", jsonArray);
+        return generateSuccessMsg(jsonArray);
     }
 
 
@@ -518,7 +518,7 @@ public class ScheduleService {
             );
         }
 
-        return generateSuccessMsg("data", jsonArray);
+        return generateSuccessMsg(jsonArray);
     }
 
     public String removeSchedule(ObjectId advisorId, ObjectId id) {
@@ -968,7 +968,8 @@ public class ScheduleService {
         }
 
 
-        return generateSuccessMsg("data", new JSONObject()
+        return generateSuccessMsg(
+            new JSONObject()
                 .put("stats", jsonArray)
                 .put("generalStats", new JSONObject()
                         .put("doneStats", sumDones)

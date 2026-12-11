@@ -1,5 +1,11 @@
 package irysc.gachesefid.Controllers.Exchange;
 
+import static irysc.gachesefid.Main.GachesefidApplication.exchangeRepository;
+import static irysc.gachesefid.Main.GachesefidApplication.userRepository;
+import static irysc.gachesefid.Utility.StaticValues.*;
+import static irysc.gachesefid.Utility.Utility.generateErr;
+import static irysc.gachesefid.Utility.Utility.generateSuccessMsg;
+
 import com.mongodb.BasicDBObject;
 import irysc.gachesefid.Controllers.Finance.Off.OffCodeController;
 import irysc.gachesefid.Models.OffCodeSections;
@@ -8,12 +14,6 @@ import org.bson.Document;
 import org.bson.types.ObjectId;
 import org.json.JSONArray;
 import org.json.JSONObject;
-
-import static irysc.gachesefid.Main.GachesefidApplication.exchangeRepository;
-import static irysc.gachesefid.Main.GachesefidApplication.userRepository;
-import static irysc.gachesefid.Utility.StaticValues.*;
-import static irysc.gachesefid.Utility.Utility.generateErr;
-import static irysc.gachesefid.Utility.Utility.generateSuccessMsg;
 
 public class ExchangeController {
 
@@ -37,7 +37,7 @@ public class ExchangeController {
         }
 
         exchangeRepository.insertOne(newDoc);
-        return generateSuccessMsg("data", Utility.convertToJSON(newDoc));
+        return generateSuccessMsg(Utility.convertToJSON(newDoc));
     }
 
     public static String remove(ObjectId id) {
@@ -51,7 +51,7 @@ public class ExchangeController {
         JSONArray jsonArray = new JSONArray();
         exchangeRepository.find(null, null)
                 .forEach(document -> jsonArray.put(Utility.convertToJSON(document)));
-        return generateSuccessMsg("data", jsonArray);
+        return generateSuccessMsg(jsonArray);
     }
 
     public static String getReward(Document user, ObjectId exchangeId) {

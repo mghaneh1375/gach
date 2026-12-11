@@ -1,5 +1,8 @@
 package irysc.gachesefid.Main;
 
+import irysc.gachesefid.Service.Quiz.ExamReadCache;
+import static com.mongodb.client.model.Filters.*;
+
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.module.SimpleModule;
@@ -20,6 +23,11 @@ import irysc.gachesefid.Dto.Serializer.ObjectIdSerializer;
 import irysc.gachesefid.Models.NewAlert;
 import irysc.gachesefid.Service.GeneralCacheService;
 import irysc.gachesefid.Service.ReportService;
+import irysc.gachesefid.Service.psychology.PsychologyCache;
+import java.util.HashMap;
+import java.util.TimeZone;
+import javax.annotation.PostConstruct;
+import org.bson.Document;
 import org.bson.types.ObjectId;
 import org.springdoc.core.SpringDocUtils;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -36,18 +44,16 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
-import javax.annotation.PostConstruct;
-import java.util.HashMap;
-import java.util.TimeZone;
-
-import static com.mongodb.client.model.Filters.*;
-import static irysc.gachesefid.Utility.Utility.printException;
-
-@SpringBootApplication(exclude = {SecurityAutoConfiguration.class})
-@ComponentScan({"irysc.gachesefid.Routes", "irysc.gachesefid.Validator",
-        "irysc.gachesefid.Security", "irysc.gachesefid.Service",
-        "irysc.gachesefid.Controllers", "irysc.gachesefid.adaptor",
-        "irysc.gachesefid.schedule", "irysc.gachesefid.DB"
+@SpringBootApplication(exclude = { SecurityAutoConfiguration.class })
+@ComponentScan({
+    "irysc.gachesefid.Routes",
+    "irysc.gachesefid.Validator",
+    "irysc.gachesefid.Security",
+    "irysc.gachesefid.Service",
+    "irysc.gachesefid.Controllers",
+    "irysc.gachesefid.adaptor",
+    "irysc.gachesefid.schedule",
+    "irysc.gachesefid.DB",
 })
 @EntityScan("irysc.gachesefid.Service")
 @Configuration
@@ -58,10 +64,21 @@ public class GachesefidApplication implements WebMvcConfigurer {
     @Autowired
     private GeneralCacheService generalCacheService;
 
+    @Autowired
+    private PsychologyCache psychologyCache;
+
+    @Autowired
+    private ExamReadCache examReadCache;
+
     @Value("${custom.mongodb.url}")
     private String mongodbUrl;
 
     public static MongoDatabase mongoDatabase;
+    public static PsychologyExamRepository psychologyExamRepository;
+    public static PsychologySettingsRepository psychologySettingsRepository;
+    public static PsychologyAttemptRepository psychologyAttemptRepository;
+    public static PsychologyRatingRepository psychologyRatingRepository;
+    public static PsychologyMediaRepository psychologyMediaRepository;
 
     public static AccessRequestRepository accessRequestRepository;
     public static ActivationRepository activationRepository;
@@ -103,6 +120,7 @@ public class GachesefidApplication implements WebMvcConfigurer {
     public static LifeStyleTagRepository lifeStyleTagRepository;
     public static OffcodeRepository offcodeRepository;
     public static OnlineStandQuizRepository onlineStandQuizRepository;
+    public static ExamStorage examStorage;
     public static OpenQuizRepository openQuizRepository;
     public static PackageRepository packageRepository;
     public static PackageLevelRepository packageLevelRepository;
@@ -146,12 +164,12 @@ public class GachesefidApplication implements WebMvcConfigurer {
 
     public static HashMap<String, Integer> newThingsCache = new HashMap<>();
 
-    private static void setupDB(ConnectionString connectionString) {
+    private void setupDB(ConnectionString connectionString) {
         try {
             MongoClientSettings settings = MongoClientSettings.builder()
-                    .applyConnectionString(connectionString)
-                    .retryWrites(true)
-                    .build();
+                .applyConnectionString(connectionString)
+                .retryWrites(true)
+                .build();
             MongoClient mongoClient = MongoClients.create(settings);
             mongoDatabase = mongoClient.getDatabase("gachesefid");
 
@@ -185,6 +203,7 @@ public class GachesefidApplication implements WebMvcConfigurer {
             escapeQuizRepository = new EscapeQuizRepository();
             escapeQuizQuestionRepository = new EscapeQuizQuestionRepository();
             exchangeRepository = new ExchangeRepository();
+            examStorage = new ExamStorage();
             giftRepository = new GiftRepository();
             gradeRepository = new GradeRepository();
             hwRepository = new HWRepository();
@@ -195,13 +214,19 @@ public class GachesefidApplication implements WebMvcConfigurer {
             mailQueueRepository = new MailQueueRepository();
             offcodeRepository = new OffcodeRepository();
             onlineStandQuizRepository = new OnlineStandQuizRepository();
-            openQuizRepository = new OpenQuizRepository();
+            openQuizRepository = new OpenQuizRepository(examReadCache);
             packageRepository = new PackageRepository();
             packageLevelRepository = new PackageLevelRepository();
             payLinkRepository = new PayLinkRepository();
             profileConfigRepository = new ProfileConfigRepository();
             pointRepository = new PointRepository();
-            iryscQuizRepository = new IRYSCQuizRepository();
+            iryscQuizRepository = new IRYSCQuizRepository(examReadCache);
+            psychologyExamRepository = new PsychologyExamRepository();
+            psychologySettingsRepository = new PsychologySettingsRepository();
+            psychologyAttemptRepository = new PsychologyAttemptRepository(psychologyCache::evictPublicExams);
+            psychologyRatingRepository = new PsychologyRatingRepository();
+            psychologyMediaRepository = new PsychologyMediaRepository();
+
             questionRepository = new QuestionRepository();
             questionTagRepository = new QuestionTagRepository();
             questionReportRepository = new QuestionReportRepository();
@@ -233,26 +258,20 @@ public class GachesefidApplication implements WebMvcConfigurer {
             notifRepository = new NotifRepository();
             missedChunkRepository = new MissedChunkRepository();
         } catch (Exception x) {
-            printException(x);
+            throw new IllegalStateException("Database initialization failed", x);
         }
     }
 
     private static void setupNewThingsCache() {
+        newThingsCache.put(
+            NewAlert.NEW_TICKETS.getName(),
+            ticketRepository.count(and(eq("status", "pending"), exists("chats.2", false)))
+        );
 
-        newThingsCache.put(NewAlert.NEW_TICKETS.getName(), ticketRepository.count(
-                and(
-                        eq("status", "pending"),
-                        exists("chats.2", false)
-                )
-        ));
-
-        newThingsCache.put(NewAlert.OPEN_TICKETS_WAIT_FOR_ADMIN.getName(), ticketRepository.count(
-                and(
-                        eq("status", "pending"),
-                        exists("chats.1", true)
-                )
-        ));
-
+        newThingsCache.put(
+            NewAlert.OPEN_TICKETS_WAIT_FOR_ADMIN.getName(),
+            ticketRepository.count(and(eq("status", "pending"), exists("chats.1", true)))
+        );
     }
 
     public static ObjectMapper objectMapper;
@@ -268,8 +287,7 @@ public class GachesefidApplication implements WebMvcConfigurer {
         objectMapper.registerModule(new SimpleModule().addSerializer(ObjectId.class, new ObjectIdSerializer()));
         objectMapper.registerModule(new SimpleModule().addDeserializer(ObjectId.class, new ObjectIdDeserializer()));
 
-        new SpringApplicationBuilder(GachesefidApplication.class)
-                .run(args);
+        new SpringApplicationBuilder(GachesefidApplication.class).run(args);
     }
 
     @PostConstruct
@@ -287,26 +305,24 @@ public class GachesefidApplication implements WebMvcConfigurer {
     public RestTemplate initializeCropRestTemplate() {
         RestTemplate restTemplate = new RestTemplate();
 
-//        HttpClientConnectionManager connectionManager = (HttpClientConnectionManager) PoolingHttpClientConnectionManagerBuilder.create()
-//                .setMaxConnTotal(200)
-//                .setMaxConnPerRoute(20)
-//                .build();
-//
-//        CloseableHttpClient httpClient = HttpClients.custom()
-//                .setConnectionManager(connectionManager)
-//                .build();
+        //        HttpClientConnectionManager connectionManager = (HttpClientConnectionManager) PoolingHttpClientConnectionManagerBuilder.create()
+        //                .setMaxConnTotal(200)
+        //                .setMaxConnPerRoute(20)
+        //                .build();
+        //
+        //        CloseableHttpClient httpClient = HttpClients.custom()
+        //                .setConnectionManager(connectionManager)
+        //                .build();
 
-//        HttpComponentsClientHttpRequestFactory requestFactory =
-//                new HttpComponentsClientHttpRequestFactory(httpClient);
-//        requestFactory.setConnectTimeout(100000);
-//        restTemplate.setRequestFactory(requestFactory);
+        //        HttpComponentsClientHttpRequestFactory requestFactory =
+        //                new HttpComponentsClientHttpRequestFactory(httpClient);
+        //        requestFactory.setConnectTimeout(100000);
+        //        restTemplate.setRequestFactory(requestFactory);
         return restTemplate;
     }
 
     private SecurityScheme createAPIKeyScheme() {
-        return new SecurityScheme().type(SecurityScheme.Type.HTTP)
-                .bearerFormat("JWT")
-                .scheme("bearer");
+        return new SecurityScheme().type(SecurityScheme.Type.HTTP).bearerFormat("JWT").scheme("bearer");
     }
 
     static {
@@ -315,9 +331,8 @@ public class GachesefidApplication implements WebMvcConfigurer {
 
     @Bean
     public OpenAPI openAPI() {
-        return new OpenAPI().addSecurityItem(new SecurityRequirement().
-                        addList("Bearer Authentication"))
-                .components(new Components().addSecuritySchemes
-                        ("Bearer Authentication", createAPIKeyScheme()));
+        return new OpenAPI()
+            .addSecurityItem(new SecurityRequirement().addList("Bearer Authentication"))
+            .components(new Components().addSecuritySchemes("Bearer Authentication", createAPIKeyScheme()));
     }
 }

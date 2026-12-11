@@ -23,16 +23,17 @@ import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.InputStreamReader;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 import static com.mongodb.client.model.Filters.*;
@@ -216,14 +217,19 @@ public class Scheduler {
 
                         ProcessBuilder processBuilder;
                         System.out.println("skipProcessVideo is " + skipProcessVideo);
-                        if (!skipProcessVideo ||
+                        boolean extractPic = !skipProcessVideo ||
                                 !newDoc.containsKey("pic") ||
                                 newDoc.get("pic") == null ||
-                                newDoc.get("pic").toString().isEmpty()
-                        ) {
+                                newDoc.get("pic").toString().isEmpty();
+                        if (extractPic) {
                             System.out.println("start FFMpeg for pic");
+                            Path imagePath = Path.of(uploadDir + VideoRepository.FOLDER + "/" + filename + ".jpg");
                             processBuilder = new ProcessBuilder(
                                     FFMPEG_COMMAND,
+                                    "-nostdin",
+                                    "-y",
+                                    "-v",
+                                    "error",
                                     "-ss",
                                     "10",
                                     "-i",
@@ -232,17 +238,18 @@ public class Scheduler {
                                     "1",
                                     "-q:v",
                                     "2",
-                                    uploadDir + VideoRepository.FOLDER + "/" + filename + ".jpg"
+                                    imagePath.toString()
                             );
 
-                            processBuilder.redirectErrorStream(true);
                             try {
-                                Process p = processBuilder.start();
-                                readProcessOutput(p.getInputStream());
+                                runVideoProcess(processBuilder);
+                                if (!Files.isRegularFile(imagePath) || Files.size(imagePath) == 0)
+                                    throw new IOException("FFmpeg did not produce an image");
                                 System.out.println("Success extract pic");
-                            } catch (Exception x) {
-                                System.out.println(x.getMessage());
+                            } catch (IOException x) {
+                                System.out.println("FFmpeg failed for " + filename + ": " + x.getMessage());
                                 x.printStackTrace();
+                                return;
                             }
                         }
 
@@ -257,38 +264,32 @@ public class Scheduler {
                                     "-i",
                                     VIDEO_SERVER_URL + "videos/" + filename + "/playlist.m3u8",
                                     "-v",
-                                    "quiet",
+                                    "error",
                                     "-show_entries",
                                     "format=duration",
                                     "-of",
                                     "csv=p=0"
                             );
 
-                            processBuilder.redirectErrorStream(true);
                             try {
-                                Process p = processBuilder.start();
-                                BufferedReader reader =
-                                        new BufferedReader(new InputStreamReader(p.getInputStream()));
-
-                                String line = reader.readLine();
-                                p.waitFor();
-
-                                String result = line != null ? line.trim() : null;
+                                String result = runVideoProcess(processBuilder).trim();
                                 System.out.println("result of process is " + result);
-                                duration = result == null
-                                        ? null
-                                        : Double.parseDouble(result);
-                            } catch (Exception x) {
-                                System.out.println(x.getMessage());
+                                duration = Double.parseDouble(result);
+                                if (!Double.isFinite(duration) || duration <= 0)
+                                    throw new IOException("Invalid video duration: " + result);
+                            } catch (IOException | NumberFormatException x) {
+                                System.out.println("FFprobe failed for " + filename + ": " + x.getMessage());
                                 x.printStackTrace();
+                                return;
                             }
                         }
 
                         System.out.println("Insert/updating");
+                        if (extractPic)
+                            newDoc.put("pic", STATIC_SERVER_URL + VideoRepository.FOLDER + "/" + filename + ".jpg");
                         if (!skipProcessVideo) {
                             newDoc.put("title", videoTitle);
                             newDoc.put("tags", content.getList("tags", String.class));
-                            newDoc.put("pic", STATIC_SERVER_URL + VideoRepository.FOLDER + "/" + filename + ".jpg");
                             newDoc.put("link", VIDEO_SERVER_URL + "videos/" + session.getString("video").split("\\.mp4")[0] + "/playlist.m3u8");
                             newDoc.put("priority", 20);
                             newDoc.put("visibility", true);
@@ -364,6 +365,35 @@ public class Scheduler {
         if (writes.size() > 0) {
             contentRepository.bulkWrite(writes);
             Repository.clearCache(contentRepository.getTable());
+        }
+    }
+
+    private static String runVideoProcess(ProcessBuilder processBuilder) throws IOException {
+        Path outputFile = Files.createTempFile("video-process-", ".log");
+        Process process = null;
+        try {
+            processBuilder.redirectErrorStream(true);
+            processBuilder.redirectOutput(outputFile.toFile());
+            process = processBuilder.start();
+            process.getOutputStream().close();
+
+            if (!process.waitFor(600, TimeUnit.SECONDS)) {
+                process.destroyForcibly();
+                throw new IOException("Process timed out after 120 seconds: " + Files.readString(outputFile));
+            }
+
+            String output = Files.readString(outputFile);
+            if (process.exitValue() != 0)
+                throw new IOException("Process exited with code " + process.exitValue() + ": " + output);
+
+            return output;
+        } catch (InterruptedException x) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Video process interrupted", x);
+        } finally {
+            if (process != null && process.isAlive())
+                process.destroyForcibly();
+            Files.deleteIfExists(outputFile);
         }
     }
 

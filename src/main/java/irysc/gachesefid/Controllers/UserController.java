@@ -1,8 +1,16 @@
 package irysc.gachesefid.Controllers;
 
+import static com.mongodb.client.model.Filters.*;
+import static com.mongodb.client.model.Updates.set;
+import static irysc.gachesefid.Controllers.Teaching.Utility.addTeacherLessonAndGradeToJSON;
+import static irysc.gachesefid.Main.GachesefidApplication.*;
+import static irysc.gachesefid.Utility.StaticValues.*;
+import static irysc.gachesefid.Utility.Utility.*;
 
 import com.google.common.base.CaseFormat;
 import com.mongodb.BasicDBObject;
+import irysc.gachesefid.DB.SeparatedQuizRepository.HistoryEntry;
+import irysc.gachesefid.entity.quiz.separated.ExamMetadata;
 import com.mongodb.client.model.Sorts;
 import irysc.gachesefid.Controllers.Badge.BadgeController;
 import irysc.gachesefid.Controllers.Point.PointController;
@@ -14,6 +22,11 @@ import irysc.gachesefid.Models.*;
 import irysc.gachesefid.Utility.*;
 import irysc.gachesefid.Validator.EnumValidatorImp;
 import irysc.gachesefid.Validator.PhoneValidator;
+import java.io.ByteArrayInputStream;
+import java.lang.reflect.Field;
+import java.util.*;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import org.bson.Document;
 import org.bson.conversions.Bson;
 import org.bson.types.Binary;
@@ -22,19 +35,6 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 import org.springframework.web.multipart.MultipartFile;
-
-import java.io.ByteArrayInputStream;
-import java.lang.reflect.Field;
-import java.util.*;
-import java.util.regex.Pattern;
-import java.util.stream.Collectors;
-
-import static com.mongodb.client.model.Filters.*;
-import static com.mongodb.client.model.Updates.set;
-import static irysc.gachesefid.Controllers.Teaching.Utility.addTeacherLessonAndGradeToJSON;
-import static irysc.gachesefid.Main.GachesefidApplication.*;
-import static irysc.gachesefid.Utility.StaticValues.*;
-import static irysc.gachesefid.Utility.Utility.*;
 
 public class UserController {
 
@@ -57,7 +57,7 @@ public class UserController {
     private static FormField[] fieldsNeededForAdvisor = new FormField[]{
 //            new FormField(true, "workYear", "سابقه کار", null, true),
             new FormField(true, "workLessons", "درس تخصصی", null, false),
-            new FormField(true, "workSchools", "مدارس همکار", null, false)
+            new FormField(true, "workSchools", "مدارس همکار", null, false),
     };
 
     private static FormField[] fieldsNeededForStudent = new FormField[]{
@@ -70,7 +70,7 @@ public class UserController {
 
     private static FormField[] fieldsNeededForTeacher = new FormField[]{
             new FormField(true, "workLessons", "درس تخصصی", null, false),
-            new FormField(true, "workSchools", "مدارس همکار", null, false)
+            new FormField(true, "workSchools", "مدارس همکار", null, false),
     };
 
     public static String whichKindOfAuthIsAvailable(String NID) {
@@ -742,7 +742,7 @@ public class UserController {
         fillWithFormFields(fieldsNeededForTeacher, formsJSON, Access.TEACHER.getName());
         fillWithFormFields(fieldsNeededForSchool, formsJSON, Access.SCHOOL.getName());
 
-        return generateSuccessMsg("data", formsJSON);
+        return generateSuccessMsg(formsJSON);
     }
 
     public static JSONObject isAuth(Document user) {
@@ -1106,7 +1106,7 @@ public class UserController {
             jsonArray.put(jsonObject);
         }
 
-        return generateSuccessMsg("data", jsonArray);
+        return generateSuccessMsg(jsonArray);
     }
 
     public static String fetchSchools(String grade, String kind,
@@ -1212,7 +1212,7 @@ public class UserController {
             jsonArray.put(jsonObject);
         }
 
-        return generateSuccessMsg("data", jsonArray);
+        return generateSuccessMsg(jsonArray);
     }
 
     public static String setAboutMe(Document user, JSONObject jsonObject) {
@@ -1529,7 +1529,7 @@ public class UserController {
             i++;
         }
 
-        return generateSuccessMsg("data", jsonArray);
+        return generateSuccessMsg(jsonArray);
     }
 
     public static ByteArrayInputStream getAuthorCodesExcel() {
@@ -1547,7 +1547,7 @@ public class UserController {
         return Excel.write(jsonArray);
     }
 
-    private static JSONArray convertQuizzesToJSON(List<Document> quizzes, ObjectId userId) {
+    private static JSONArray convertQuizzesToJSON(List<Document> quizzes, ObjectId userId, String rankingUserField) {
 
         JSONArray jsonArray = new JSONArray();
 
@@ -1558,7 +1558,7 @@ public class UserController {
                 List<Document> rankingList = quiz.getList("ranking_list", Document.class);
 
                 Document studentDocInQuiz = searchInDocumentsKeyVal(
-                        rankingList, "_id", userId
+                        rankingList, rankingUserField, userId
                 );
 
                 if (studentDocInQuiz == null || (
@@ -1619,6 +1619,37 @@ public class UserController {
         }
 
         return jsonArray;
+    }
+
+    private static JSONArray convertExamHistory(List<HistoryEntry> entries) {
+        JSONArray rows = new JSONArray();
+        for (HistoryEntry entry : entries) {
+            ExamMetadata exam = entry.getExam();
+            if (exam.getQuestions() == null || exam.getQuestions().getMarks() == null ||
+                    !(entry.getRanking().getStat() instanceof Binary))
+                continue;
+
+            List<Number> marks = exam.getQuestions().getMarks();
+            byte[] stat = ((Binary) entry.getRanking().getStat()).getData();
+            boolean isTashrihi = exam.getMode() == KindQuiz.TASHRIHI;
+            Object[] stats = isTashrihi ? QuizAbstract.decodeFormatGeneralTashrihi(stat) : QuizAbstract.decodeFormatGeneral(stat);
+            JSONObject row = new JSONObject()
+                    .put("taraz", stats[0]).put("cityRank", stats[3]).put("stateRank", stats[2]).put("rank", stats[1])
+                    .put("name", exam.getTitle()).put("studentsCount", entry.getRankedStudents())
+                    .put("questionsCount", marks.size()).put("id", exam.getId().toString());
+
+            if (isTashrihi)
+                row.put("mark", stats[4]).put("mode", "tashrihi")
+                        .put("totalMark", marks.stream().mapToDouble(Number::doubleValue).sum());
+
+            if (exam.getStart() != null && exam.getEnd() != null)
+                row.put("date", getSolarDate(exam.getStart()) + " تا " + getSolarDate(exam.getEnd()));
+            else if (entry.getFinishedAt() != null)
+                row.put("date", getSolarDate(entry.getFinishedAt()));
+
+            rows.put(row);
+        }
+        return rows;
     }
 
     private static JSONObject convertCustomQuizStats(Document std) {
@@ -1743,26 +1774,6 @@ public class UserController {
         if (student == null)
             return JSON_NOT_UNKNOWN;
 
-        List<Document> iryscQuizzes = iryscQuizRepository.find(and(
-                        eq("students._id", userId),
-                        exists("report_status"),
-                        eq("report_status", "ready")
-                ), new BasicDBObject("title", 1).append("_id", 1)
-                        .append("start", 1).append("end", 1)
-                        .append("ranking_list", 1).append("mode", 1)
-                        .append("questions", 1), Sorts.descending("created_at")
-        );
-
-        List<Document> openQuizzes = openQuizRepository.find(and(
-                        eq("students._id", userId),
-                        exists("report_status"),
-                        eq("report_status", "ready")
-                ), new BasicDBObject("title", 1).append("_id", 1)
-                        .append("ranking_list", 1).append("mode", 1)
-                        .append("students", 1)
-                        .append("questions", 1), Sorts.descending("created_at")
-        );
-
         List<Document> schoolQuizzes = schoolQuizRepository.find(and(
                         eq("students._id", userId),
                         exists("report_status"),
@@ -1801,10 +1812,10 @@ public class UserController {
 
         JSONObject output = new JSONObject();
 
-        output.put("iryscQuizzes", convertQuizzesToJSON(iryscQuizzes, userId));
-        output.put("schoolQuizzes", convertQuizzesToJSON(schoolQuizzes, userId));
-        output.put("advisorQuizzes", convertQuizzesToJSON(advisorQuizzes, userId));
-        output.put("openQuizzes", convertQuizzesToJSON(openQuizzes, userId));
+        output.put("iryscQuizzes", convertExamHistory(iryscQuizRepository.educationalHistory(userId)));
+        output.put("schoolQuizzes", convertQuizzesToJSON(schoolQuizzes, userId, "_id"));
+        output.put("advisorQuizzes", convertQuizzesToJSON(advisorQuizzes, userId, "_id"));
+        output.put("openQuizzes", convertExamHistory(openQuizRepository.educationalHistory(userId)));
 
         JSONArray customQuizzesJSON = new JSONArray();
         for (Document customQuiz : customQuizzes) {
@@ -1814,7 +1825,7 @@ public class UserController {
         output.put("customQuizzes", customQuizzesJSON);
         fillJSONWithEducationalHistory(student, output, true);
 
-        return generateSuccessMsg("data", output);
+        return generateSuccessMsg(output);
     }
 
     public static String getMyFields(Document user) {
@@ -1843,7 +1854,8 @@ public class UserController {
 
         Document config = getConfig();
 
-        return generateSuccessMsg("data", new JSONObject()
+        return generateSuccessMsg(
+            new JSONObject()
                 .put("lessons", lessons)
                 .put("grades", grades)
                 .put("branches", branches)
@@ -2070,7 +2082,7 @@ public class UserController {
         }
 
         jsonObject.put("tags", tags);
-        return generateSuccessMsg("data", jsonObject);
+        return generateSuccessMsg(jsonObject);
     }
 
     public static ByteArrayInputStream getUsersReport(
@@ -2164,7 +2176,7 @@ public class UserController {
                                 .collect(Collectors.joining(" - "))
                             : ""
                     )
-                    .put("جنسیت", doc.containsKey("sex") ? doc.getString("sex").equalsIgnoreCase("male") ? "آقا" : "خانم" : "")
+                    .put("جنسیت", doc.containsKey("sex") ? (doc.getString("sex").equalsIgnoreCase("male") ? "آقا" : "خانم") : "")
                     .put("مقدار کیف پول", doc.get("money"))
                     .put("مقدار ایکس پول", doc.get("coin"))
                     .put("شهر", doc.containsKey("city") ? doc.get("city", Document.class).getString("name") : "")

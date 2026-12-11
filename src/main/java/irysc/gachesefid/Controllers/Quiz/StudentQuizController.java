@@ -1,5 +1,23 @@
 package irysc.gachesefid.Controllers.Quiz;
 
+import irysc.gachesefid.entity.quiz.separated.ExamRecord;
+import irysc.gachesefid.entity.quiz.separated.ExamStudent;
+import irysc.gachesefid.Dto.Quiz.ExamResponses;
+import irysc.gachesefid.entity.quiz.separated.ExamMetadata;
+import irysc.gachesefid.entity.quiz.separated.ExamRegistrationData;
+import static com.mongodb.client.model.Filters.*;
+import static irysc.gachesefid.Controllers.Finance.PayPing.goToPayment;
+import static irysc.gachesefid.Controllers.Finance.TransactionController.fetchQuizInvoice;
+import static irysc.gachesefid.Controllers.Question.Utilities.fetchFilter;
+import static irysc.gachesefid.Controllers.Quiz.AdminReportController.createQuizQuestionsList;
+import static irysc.gachesefid.Controllers.Quiz.PackageController.tagsColor;
+import static irysc.gachesefid.Controllers.Quiz.QuizController.payFromWallet;
+import static irysc.gachesefid.Controllers.Quiz.Utility.*;
+import static irysc.gachesefid.Main.GachesefidApplication.*;
+import static irysc.gachesefid.Utility.FileUtils.uploadDir;
+import static irysc.gachesefid.Utility.StaticValues.*;
+import static irysc.gachesefid.Utility.Utility.*;
+
 import com.mongodb.BasicDBObject;
 import com.mongodb.client.model.Sorts;
 import irysc.gachesefid.Controllers.Config.GiftController;
@@ -13,6 +31,10 @@ import irysc.gachesefid.Utility.Authorization;
 import irysc.gachesefid.Utility.FileUtils;
 import irysc.gachesefid.Validator.EnumValidatorImp;
 import irysc.gachesefid.Validator.PhoneValidator;
+
+import java.io.File;
+import java.util.*;
+
 import org.bson.Document;
 import org.bson.conversions.Bson;
 import org.bson.types.Binary;
@@ -20,22 +42,6 @@ import org.bson.types.ObjectId;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import org.springframework.web.multipart.MultipartFile;
-
-import java.io.File;
-import java.util.*;
-
-import static com.mongodb.client.model.Filters.*;
-import static irysc.gachesefid.Controllers.Finance.PayPing.goToPayment;
-import static irysc.gachesefid.Controllers.Finance.TransactionController.fetchQuizInvoice;
-import static irysc.gachesefid.Controllers.Question.Utilities.fetchFilter;
-import static irysc.gachesefid.Controllers.Quiz.AdminReportController.createQuizQuestionsList;
-import static irysc.gachesefid.Controllers.Quiz.PackageController.tagsColor;
-import static irysc.gachesefid.Controllers.Quiz.QuizController.payFromWallet;
-import static irysc.gachesefid.Controllers.Quiz.Utility.*;
-import static irysc.gachesefid.Main.GachesefidApplication.*;
-import static irysc.gachesefid.Utility.FileUtils.uploadDir;
-import static irysc.gachesefid.Utility.StaticValues.*;
-import static irysc.gachesefid.Utility.Utility.*;
 
 public class StudentQuizController {
 
@@ -79,12 +85,71 @@ public class StudentQuizController {
             if (transaction.containsKey("ref_id") && transaction.get("ref_id") != null)
                 jsonObject.put("refId", transaction.get("ref_id"));
 
-            return generateSuccessMsg("data", jsonObject);
+            return generateSuccessMsg(jsonObject);
         } catch (Exception x) {
             x.printStackTrace();
             return generateErr(x.getMessage());
         }
 
+    }
+
+    public static String getMyRecp(SeparatedQuizRepository db, ObjectId quizId, ObjectId userId) {
+        try {
+            ExamRecord record = db.attempt(quizId, userId);
+            if (record == null || record.getStudents().isEmpty() || !Boolean.TRUE.equals(record.getMetadata().getVisibility())) return JSON_NOT_ACCESS;
+            ExamMetadata quiz = record.getMetadata();
+
+            ExamRegistrationData registration = record.getStudents().get(0).getRegistration();
+            String section = db.type() == AllKindQuiz.OPEN ? OffCodeSections.OPEN_EXAM.getName() : OffCodeSections.GACH_EXAM.getName();
+
+            Document transaction = transactionRepository.findOne(
+                    and(
+                            eq("status", "success"),
+                            eq("section", section),
+                            eq("user_id", userId),
+                            or(
+                                    in("products", quizId),
+                                    eq("products", quizId)
+                            )
+                    ), null
+            );
+
+            StringBuilder sectionFa = new StringBuilder(GiftController.translateUseFor(section));
+
+            if (transaction != null)
+                fetchQuizInvoice(sectionFa, transaction);
+            else
+                sectionFa.append(" - ").append(quiz.getTitle());
+
+            JSONObject jsonObject = new JSONObject()
+                    .put("paid", transaction == null ? 0 : transaction.getOrDefault("amount", 0))
+                    .put("account", transaction == null ? 0 : transaction.getOrDefault("account_money", 0))
+                    .put("offAmount", transaction == null ? 0 : transaction.getOrDefault("off_amount", 0))
+                    .put("createdAt", transaction == null ? getSolarDate(registration.getRegisterAt()) :
+                            getSolarDate(transaction.getLong("created_at"))
+                    )
+                    .put("for", sectionFa.toString());
+
+            if (transaction != null && transaction.containsKey("ref_id"))
+                jsonObject.put("refId", transaction.get("ref_id"));
+
+            return generateSuccessMsg(jsonObject);
+        } catch (Exception x) {
+            x.printStackTrace();
+            return generateErr(x.getMessage());
+        }
+
+    }
+
+    public static File getMyQuestionPDF(SeparatedQuizRepository db, ObjectId user, ObjectId exam) {
+        if (db.immutableMetadata(exam) == null || !Boolean.TRUE.equals(db.immutableMetadata(exam).getVisibility()) || !db.isEnrolled(exam, user)) return null;
+        File output = new File(FileUtils.uploadDir + IRYSCQuizRepository.FOLDER + "/" + exam + ".pdf");
+        if (output.exists()) return output;
+        return QuizController.generateQuestionPDF(db, null, exam);
+    }
+
+    public static String reviewQuiz(SeparatedQuizRepository db, ObjectId exam, ObjectId viewer, boolean student) {
+        return ExamAttemptController.review(db, exam, viewer, student);
     }
 
     public static String getMyRecp(Common db, ObjectId quizId, ObjectId userId) {
@@ -97,9 +162,7 @@ public class StudentQuizController {
                     "_id", userId
             );
 
-            String section = db instanceof IRYSCQuizRepository ?
-                    OffCodeSections.GACH_EXAM.getName() : db instanceof OpenQuizRepository ?
-                    OffCodeSections.OPEN_EXAM.getName() : db instanceof OnlineStandQuizRepository ?
+            String section =   db instanceof OnlineStandQuizRepository ?
                     AllKindQuiz.ONLINESTANDING.getName() : OffCodeSections.SCHOOL_QUIZ.getName();
 
             Document transaction = transactionRepository.findOne(
@@ -133,7 +196,7 @@ public class StudentQuizController {
             if (transaction != null && transaction.containsKey("ref_id"))
                 jsonObject.put("refId", transaction.get("ref_id"));
 
-            return generateSuccessMsg("data", jsonObject);
+            return generateSuccessMsg(jsonObject);
         } catch (Exception x) {
             x.printStackTrace();
             return generateErr(x.getMessage());
@@ -148,7 +211,7 @@ public class StudentQuizController {
             Document quiz = hasProtectedAccess(db, userId, quizId);
 
             if ((isStudent || !(db instanceof SchoolQuizRepository)) &&
-                    !(boolean) quiz.getOrDefault("show_results_after_correction", true))
+                    !((boolean) quiz.getOrDefault("show_results_after_correction", true)))
                 return generateErr("زمان رویت نتایج فرانرسیده است.");
 
             long curr = System.currentTimeMillis();
@@ -168,16 +231,7 @@ public class StudentQuizController {
                         "_id", userId
                 );
 
-                if (db instanceof OpenQuizRepository) {
-
-                    long startAt = stdDoc.getLong("start_at");
-
-                    int reminder = neededTime -
-                            (int) ((curr - startAt) / 1000);
-
-                    if (reminder > 0)
-                        return generateErr("هنوز زمان مشاهده نتایج فرا نرسیده است.");
-                }
+                
             }
 
             boolean isPDFQuiz = (boolean) quiz.getOrDefault("pdf_quiz", false);
@@ -196,8 +250,7 @@ public class StudentQuizController {
             List<String> attaches = (List<String>) quiz.getOrDefault("attaches", new ArrayList<>());
             JSONArray jsonArray = new JSONArray();
 
-            String baseFolder = db instanceof IRYSCQuizRepository ?
-                    IRYSCQuizRepository.FOLDER : SchoolQuizRepository.FOLDER;
+            String baseFolder =  SchoolQuizRepository.FOLDER;
 
             for (String attach : attaches)
                 jsonArray.put(STATICS_SERVER + baseFolder + "/" + attach);
@@ -252,12 +305,12 @@ public class StudentQuizController {
             oldTotalRate -= oldRate;
             oldTotalRate += rate;
 
-            quiz.put("rate", Math.round(oldTotalRate / rateCount * 100.0) / 100.0);
+            quiz.put("rate", Math.round((oldTotalRate / rateCount) * 100.0) / 100.0);
             quiz.put("rate_count", rateCount);
 
             db.replaceOne(quizId, quiz);
 
-            return generateSuccessMsg("data", quiz.get("rate"));
+            return generateSuccessMsg(quiz.get("rate"));
         } catch (Exception x) {
             x.printStackTrace();
             return generateErr(x.getMessage());
@@ -350,14 +403,13 @@ public class StudentQuizController {
 
         boolean isSchool = Authorization.isSchool(accesses);
         if (isSchool && !user.containsKey("students"))
-            return generateSuccessMsg("data", new ArrayList<>());
+            return generateSuccessMsg(new ArrayList<>());
 
-        JSONArray data = new JSONArray();
+        List<Map.Entry<Long, JSONObject>> cards = new ArrayList<>();
         ArrayList<Bson> filters = new ArrayList<>();
         if (isSchool) {
             filters.add(in("students._id", user.getList("students", ObjectId.class)));
-        }
-        else
+        } else
             filters.add(in("students._id", userId));
 
         long curr = System.currentTimeMillis();
@@ -377,12 +429,13 @@ public class StudentQuizController {
                 filters.add(gt("start", curr));
         }
 
+        Bson summaryFilter = filters.size() == 1 ? new Document() : and(filters.subList(1, filters.size()));
         ArrayList<Document> quizzes = new ArrayList<>();
 
         if (generalMode == null || generalMode.equalsIgnoreCase(AllKindQuiz.IRYSC.getName())) {
-            quizzes.addAll(iryscQuizRepository.find(and(
-                    and(filters), ne("mode", "tashrihi")
-            ), null));
+            List<ObjectId> users = isSchool ? user.getList("students", ObjectId.class) : Collections.singletonList(userId);
+            addRegisteredCards(cards, iryscQuizRepository.findRegisteredSummaries(users, summaryFilter),
+                    AllKindQuiz.IRYSC, isSchool, curr);
         }
 
         if (!isSchool && (
@@ -407,27 +460,14 @@ public class StudentQuizController {
             quizzes.addAll(onlineStandQuizRepository.find(and(newFilters), null));
         }
 
-        if (generalMode == null || generalMode.equalsIgnoreCase(AllKindQuiz.IRYSC.getName())) {
-            quizzes.addAll(iryscQuizRepository.find(and(
-                    and(filters), eq("mode", "tashrihi")
-            ), null));
-        }
-
         if (!isSchool && generalMode == null)
-            quizzes.addAll(openQuizRepository.find(and(filters), null));
-
-        long zero = 0;
-        quizzes.sort((document, t1) -> ((long) document.getOrDefault("start", zero) - (long) t1.getOrDefault("start", zero)) > 0 ? 1 : -1);
+            addRegisteredCards(cards, openQuizRepository.findRegisteredSummaries(Collections.singletonList(userId), summaryFilter),
+                    AllKindQuiz.OPEN, false, curr);
 
         QuizAbstract escapeQuizController = new EscapeQuizController();
         QuizAbstract onlineStandingController = new OnlineStandingController();
-        QuizAbstract regularQuizController = new RegularQuizController();
-        QuizAbstract tashrihiQuizController = new TashrihiQuizController();
-        QuizAbstract openQuizAbstract = new OpenQuiz();
 
-        for (int z = quizzes.size() - 1; z >= 0; z--) {
-
-            Document quiz = quizzes.get(z);
+        for (Document quiz : quizzes) {
             String backColor = tagsColor.get("default");
 
             if (quiz.containsKey("tags")) {
@@ -443,107 +483,124 @@ public class StudentQuizController {
                 }
             }
 
-            boolean isIRYSCQuiz = quiz.containsKey("launch_mode") ||
-                    quiz.getOrDefault("mode", "").toString().equalsIgnoreCase(KindQuiz.TASHRIHI.getName());
-
             boolean isOnlineStandingQuiz = quiz.containsKey("per_team");
-            boolean isEscapeQuiz = !quiz.containsKey("duration") && !quiz.containsKey("minus_mark");
+            boolean isEscapeQuiz = !isOnlineStandingQuiz;
+            QuizAbstract quizAbstract = isOnlineStandingQuiz ? onlineStandingController : escapeQuizController;
 
-            QuizAbstract quizAbstract = isIRYSCQuiz ?
-                    quiz.getOrDefault("mode", "regular").toString().equalsIgnoreCase(KindQuiz.TASHRIHI.getName()) ?
-                            tashrihiQuizController :
-                            regularQuizController : isOnlineStandingQuiz ? onlineStandingController :
-                    isEscapeQuiz ? escapeQuizController : openQuizAbstract;
+            Document studentDoc = null;
+            boolean isOwner = false;
 
-            if (isSchool) {
+            if (isOnlineStandingQuiz) {
+                for (Document student : quiz.getList("students", Document.class)) {
 
-                JSONObject jsonObject = quizAbstract.convertDocToJSON(
-                        quiz, true, false, true, true
-                );
-                jsonObject.put("backColor", backColor);
-                data.put(jsonObject);
+                    if (student.getObjectId("_id").equals(userId)) {
+                        studentDoc = student;
+                        isOwner = true;
+                    } else if (student.getList("team", ObjectId.class).contains(userId))
+                        studentDoc = student;
 
+                }
             } else {
-
-                Document studentDoc = null;
-                boolean isOwner = false;
-
-                if (isOnlineStandingQuiz) {
-
-                    for (Document student : quiz.getList("students", Document.class)) {
-
-                        if (student.getObjectId("_id").equals(userId)) {
-                            studentDoc = student;
-                            isOwner = true;
-                        } else if (student.getList("team", ObjectId.class).contains(userId))
-                            studentDoc = student;
-
-                    }
-                } else {
-                    studentDoc = searchInDocumentsKeyVal(
-                            quiz.getList("students", Document.class),
-                            "_id", userId
-                    );
-                }
-
-                if (studentDoc == null)
-                    continue;
-
-                JSONObject jsonObject = quizAbstract.convertDocToJSON(
-                        quiz, true, false, true, true
+                studentDoc = searchInDocumentsKeyVal(
+                        quiz.getList("students", Document.class),
+                        "_id", userId
                 );
-
-                jsonObject.put("backColor", backColor);
-
-                if (isEscapeQuiz &&
-                        jsonObject.getString("status")
-                                .equalsIgnoreCase("inProgress") &&
-                        !(boolean) studentDoc.getOrDefault("can_continue", true)
-                ) {
-                    jsonObject.put("status", "waitForResult");
-                }
-
-                if (jsonObject.getString("status")
-                        .equalsIgnoreCase("inProgress") &&
-                        studentDoc.containsKey("start_at") &&
-                        studentDoc.get("start_at") != null
-                ) {
-                    int neededTime = isOnlineStandingQuiz || isEscapeQuiz ?
-                            ((int) (quiz.getLong("end") - quiz.getLong("start"))) / 1000 :
-                            quizAbstract.calcLen(quiz);
-
-                    int reminder;
-                    if (isOnlineStandingQuiz || isEscapeQuiz) {
-                        reminder = ((int) (quiz.getLong("end") - curr)) / 1000;
-                    } else {
-                        int untilYetInSecondFormat =
-                                (int) ((curr - studentDoc.getLong("start_at")) / 1000);
-
-                        reminder = neededTime - untilYetInSecondFormat;
-                    }
-
-                    if (reminder < 0)
-                        jsonObject.put("status", isIRYSCQuiz ? "waitForResult" : "finished");
-                    else {
-                        jsonObject.put("timeReminder", reminder);
-                        if (!isIRYSCQuiz)
-                            jsonObject.put("status", "continue");
-                    }
-
-                    jsonObject.put("startAt", studentDoc.getLong("start_at"));
-                }
-
-                if (studentDoc.containsKey("rate"))
-                    jsonObject.put("stdRate", studentDoc.getInteger("rate"));
-
-                if (isOnlineStandingQuiz)
-                    jsonObject.put("isOwner", isOwner);
-
-                data.put(jsonObject);
             }
+
+            if (studentDoc == null)
+                continue;
+
+            JSONObject jsonObject = quizAbstract.convertDocToJSON(
+                    quiz, true, false, true, true
+            );
+
+            jsonObject.put("backColor", backColor);
+
+            if (isEscapeQuiz &&
+                    jsonObject.getString("status")
+                            .equalsIgnoreCase("inProgress") &&
+                    !((boolean) studentDoc.getOrDefault("can_continue", true))
+            ) {
+                jsonObject.put("status", "waitForResult");
+            }
+
+            if (jsonObject.getString("status")
+                    .equalsIgnoreCase("inProgress") &&
+                    studentDoc.containsKey("start_at") &&
+                    studentDoc.get("start_at") != null
+            ) {
+                int neededTime = isOnlineStandingQuiz || isEscapeQuiz ?
+                        ((int) (quiz.getLong("end") - quiz.getLong("start"))) / 1000 :
+                        quizAbstract.calcLen(quiz);
+
+                int reminder;
+                if (isOnlineStandingQuiz || isEscapeQuiz) {
+                    reminder = ((int) (quiz.getLong("end") - curr)) / 1000;
+                } else {
+                    int untilYetInSecondFormat =
+                            (int) ((curr - studentDoc.getLong("start_at")) / 1000);
+
+                    reminder = neededTime - untilYetInSecondFormat;
+                }
+
+                if (reminder < 0)
+                    jsonObject.put("status", "finished");
+                else {
+                    jsonObject.put("timeReminder", reminder);
+                    jsonObject.put("status", "continue");
+                }
+
+                jsonObject.put("startAt", studentDoc.getLong("start_at"));
+            }
+
+            if (studentDoc.containsKey("rate"))
+                jsonObject.put("stdRate", studentDoc.getInteger("rate"));
+
+            if (isOnlineStandingQuiz)
+                jsonObject.put("isOwner", isOwner);
+
+            cards.add(Map.entry(quiz.getLong("start") == null ? 0L : quiz.getLong("start"), jsonObject));
         }
 
-        return generateSuccessMsg("data", data);
+        cards.sort(Map.Entry.<Long, JSONObject>comparingByKey().reversed());
+        JSONArray data = new JSONArray();
+        cards.forEach(card -> data.put(card.getValue()));
+        return generateSuccessMsg(data);
+    }
+
+    private static void addRegisteredCards(List<Map.Entry<Long, JSONObject>> cards, List<ExamRecord> records,
+                                           AllKindQuiz type, boolean school, long now) {
+        for (ExamRecord record : records) {
+            ExamMetadata quiz = record.getMetadata();
+            JSONObject card = ExamResponses.quiz(quiz, type, record.getReport().getReportStatus(), true, false, true, true);
+            String backColor = tagsColor.get("default");
+            if (quiz.getTags() != null && !quiz.getTags().isEmpty()) {
+                for (String key : tagsColor.keySet()) {
+                    if (quiz.getTags().get(0).contains(key)) {
+                        backColor = tagsColor.get(key);
+                        break;
+                    }
+                }
+            }
+            card.put("backColor", backColor);
+            if (!school) {
+                ExamStudent student = record.getStudents().get(0);
+                Long start = student.getAttempt().getStartAt();
+                if ("inProgress".equalsIgnoreCase(card.getString("status")) && start != null) {
+                    long reminder = ExamResponses.duration(quiz) - (now - start) / 1000;
+                    if (reminder < 0)
+                        card.put("status", type == AllKindQuiz.IRYSC ? "waitForResult" : "finished");
+                    else {
+                        card.put("timeReminder", reminder);
+                        if (type == AllKindQuiz.OPEN)
+                            card.put("status", "continue");
+                    }
+                    card.put("startAt", start);
+                }
+                card.put("stdRate", student.getFeedback().getRate());
+            }
+            cards.add(Map.entry(quiz.getStart() == null ? 0L : quiz.getStart(), card));
+        }
     }
 
     public static String mySchoolQuizzes(Document user, String status, boolean forAdvisor) {
@@ -650,7 +707,7 @@ public class StudentQuizController {
         }
 
 
-        return generateSuccessMsg("data", data);
+        return generateSuccessMsg(data);
     }
 
     public static String myCustomQuizzes(ObjectId userId) {
@@ -703,7 +760,7 @@ public class StudentQuizController {
             data.put(jsonObject);
         }
 
-        return generateSuccessMsg("data", data);
+        return generateSuccessMsg(data);
     }
 
     public static String launchCustom(ObjectId quizId, ObjectId studentId) {
@@ -763,8 +820,7 @@ public class StudentQuizController {
             Document quiz = hasProtectedAccess(db, userId, quizId);
             File f;
 
-            String folder = db instanceof IRYSCQuizRepository ?
-                    IRYSCQuizRepository.FOLDER + "/" :
+            String folder = 
                     SchoolQuizRepository.FOLDER + "/";
 
             if (quiz.containsKey("generated_pdf"))
@@ -806,8 +862,7 @@ public class StudentQuizController {
             List<String> attaches = (List<String>) a.quiz.getOrDefault("attaches", new ArrayList<>());
             JSONArray jsonArray = new JSONArray();
 
-            String folderBase = db instanceof IRYSCQuizRepository ?
-                    IRYSCQuizRepository.FOLDER : SchoolQuizRepository.FOLDER;
+            String folderBase =  SchoolQuizRepository.FOLDER;
 
             for (String attach : attaches)
                 jsonArray.put(STATICS_SERVER + folderBase + "/" + attach);
@@ -816,12 +871,13 @@ public class StudentQuizController {
                     .put("title", a.quiz.getString("title"))
                     .put("id", a.quiz.getObjectId("_id").toString())
                     .put("generalMode",
-                            db instanceof IRYSCQuizRepository ? AllKindQuiz.IRYSC.getName() : "school")
+                             "school")
                     .put("questionsNo", a.quiz.getInteger("q_no"))
                     .put("description", a.quiz.getOrDefault("desc", ""))
                     .put("mode", a.quiz.getOrDefault("mode", "regular").toString())
                     .put("attaches", jsonArray)
                     .put("refresh", Math.abs(new Random().nextInt(5)) + 5)
+                    .put("answersRevision", a.student.getOrDefault("answers_revision", 0L))
                     .put("duration", a.neededTime)
                     .put("reminder", a.reminder)
                     .put("isNewPerson", !a.student.containsKey("start_at") ||
@@ -854,8 +910,7 @@ public class StudentQuizController {
             List<String> attaches = (List<String>) a.quiz.getOrDefault("attaches", new ArrayList<>());
             JSONArray jsonArray = new JSONArray();
 
-            String folderBase = db instanceof IRYSCQuizRepository ?
-                    IRYSCQuizRepository.FOLDER : SchoolQuizRepository.FOLDER;
+            String folderBase =  SchoolQuizRepository.FOLDER;
 
             for (String attach : attaches)
                 jsonArray.put(STATICS_SERVER + folderBase + "/" + attach);
@@ -863,14 +918,13 @@ public class StudentQuizController {
             JSONObject quizJSON = new JSONObject()
                     .put("title", a.quiz.getString("title"))
                     .put("id", a.quiz.getObjectId("_id").toString())
-                    .put("generalMode",
-                            db instanceof IRYSCQuizRepository ? AllKindQuiz.IRYSC.getName() :
-                                    db instanceof OpenQuizRepository ? AllKindQuiz.OPEN.getName() : "school")
+                    .put("generalMode", "school")
                     .put("questionsNo", a.quiz.get("questions", Document.class).getList("_ids", ObjectId.class).size())
                     .put("description", a.quiz.getOrDefault("desc", ""))
                     .put("mode", a.quiz.getOrDefault("mode", "regular").toString())
                     .put("attaches", jsonArray)
                     .put("refresh", Math.abs(new Random().nextInt(5)) + 5)
+                    .put("answersRevision", a.student.getOrDefault("answers_revision", 0L))
                     .put("duration", a.neededTime)
                     .put("reminder", a.reminder)
                     .put("isQRNeeded", a.quiz.getOrDefault("is_q_r_needed", false))
@@ -883,12 +937,13 @@ public class StudentQuizController {
 
                 if ((boolean) a.quiz.getOrDefault("is_q_r_needed", false)) {
 
-                    return generateSuccessMsg("data", new JSONObject()
-                            .put("answerSheets", a.student.containsKey("ans_files") ?
-                                    returnMySubmits(db, a.student) :
-                                    new JSONArray()
-                            )
-                            .put("quizInfo", quizJSON)
+                    return generateSuccessMsg(
+                            new JSONObject()
+                                    .put("answerSheets", a.student.containsKey("ans_files") ?
+                                            returnMySubmits(db, a.student) :
+                                            new JSONArray()
+                                    )
+                                    .put("quizInfo", quizJSON)
                     );
                 }
 
@@ -907,8 +962,7 @@ public class StudentQuizController {
     private static JSONArray returnMySubmits(Common db, Document student) {
 
         JSONArray tmp = new JSONArray();
-        String folder = db instanceof IRYSCQuizRepository ?
-                IRYSCQuizRepository.FOLDER + "/studentAnswers/" :
+        String folder = 
                 SchoolQuizRepository.FOLDER + "/studentAnswers/";
 
         List<Document> ansFiles = student.getList("ans_files", Document.class);
@@ -955,12 +1009,13 @@ public class StudentQuizController {
                     students, "_id", studentId
             );
 
-            if (!(boolean) doc.getOrDefault("is_q_r_needed", false))
+            if (!((boolean) doc.getOrDefault("is_q_r_needed", false)))
                 return JSON_NOT_ACCESS;
 
-            return generateSuccessMsg("data", student.containsKey("ans_files") ?
-                    returnMySubmits(db, student) :
-                    new JSONArray());
+            return generateSuccessMsg(
+                    student.containsKey("ans_files") ?
+                            returnMySubmits(db, student) :
+                            new JSONArray());
         } catch (Exception x) {
             return generateErr(x.getMessage());
         }
@@ -1010,7 +1065,7 @@ public class StudentQuizController {
 
         long allowedDelay = allowDelay ? 300000 : 0; // 5min
 
-        Document doc = hasProtectedAccess(db, studentId, quizId);
+        Document doc = hasProtectedAttemptAccess(db, studentId, quizId);
 
         if (doc.getOrDefault("launch_mode", "online").toString().equalsIgnoreCase("physical"))
             throw new InvalidFieldsException("این آزمون به صورت حضوری برگزار می شود");
@@ -1067,7 +1122,7 @@ public class StudentQuizController {
 
         long allowedDelay = allowDelay ? 300000 : 0; // 5min
 
-        Document doc = hasProtectedAccess(db, studentId, quizId);
+        Document doc = hasProtectedAttemptAccess(db, studentId, quizId);
 
         if (doc.getOrDefault("launch_mode", "online").toString().equalsIgnoreCase("physical"))
             throw new InvalidFieldsException("این آزمون به صورت حضوری برگزار می شود");
@@ -1115,9 +1170,11 @@ public class StudentQuizController {
         return a;
     }
 
-    public static String storeAnswers(Common db, ObjectId quizId,
-                                      ObjectId studentId, JSONArray answers) {
-
+    public static String storeAnswers(
+            Common db, ObjectId quizId,
+            ObjectId studentId, JSONArray answers,
+            JSONObject submission
+    ) {
         try {
             A a = checkStoreAnswer(db, studentId, quizId, true);
             long curr = System.currentTimeMillis();
@@ -1127,8 +1184,7 @@ public class StudentQuizController {
 //                return generateErr("شما در این آزمون شرکت کرده اید.");
 
             a.student.put("finish_at", curr);
-            if (db instanceof OpenQuizRepository)
-                a.quiz.put("last_finished_at", curr);
+            
 
             String result;
 
@@ -1144,167 +1200,150 @@ public class StudentQuizController {
             if (result.contains("nok"))
                 return result;
 
-            return generateSuccessMsg("reminder", a.reminder,
-                    new PairValue("refresh", Math.abs(new Random().nextInt(3)) + 3)
+            return generateSuccessMsg(
+                    "saved",
+                    true,
+                    new PairValue("revision", a.student.getOrDefault("answers_revision", 0L)),
+                    new PairValue("requestId", submission.optString("requestId")),
+                    new PairValue("savedAt", curr),
+                    new PairValue("reminder", a.reminder),
+                    new PairValue("refresh", 3));
+        } catch (ConcurrentModificationException x) {
+            irysc.gachesefid.Utility.Utility.printException(x);
+            return submissionError("CONFLICT", "پاسخ‌ها تغییر کرده‌اند. لطفاً پاسخ‌های ذخیره‌شده را دریافت و بررسی کنید.");
+        } catch (InvalidFieldsException x) {
+            return submissionError("EXAM_UNAVAILABLE", x.getMessage()
             );
 
         } catch (Exception x) {
-            x.printStackTrace();
-            return generateErr(x.getMessage());
+            irysc.gachesefid.Utility.Utility.printException(x);
+            return submissionError("SAVE_FAILED", "پاسخ‌ها ذخیره نشدند. لطفاً اتصال اینترنت را بررسی و دوباره تلاش کنید.");
         }
     }
 
+    private static String submissionError(String code, String message) {
+        return generateErr(message, new PairValue("code", code));
+    }
+
     public static String uploadAnswers(Common db, ObjectId quizId, ObjectId questionId,
-                                       ObjectId studentId, MultipartFile file) {
+                                       ObjectId studentId, MultipartFile file,
+                                       JSONObject submission
+    ) {
 
         try {
-
             A a = checkStoreAnswer(db, studentId, quizId, true);
 
             if (!a.quiz.getOrDefault("mode", "regular").toString().equalsIgnoreCase(KindQuiz.TASHRIHI.getName()))
                 return JSON_NOT_ACCESS;
 
             long curr = System.currentTimeMillis();
-
             a.student.put("finish_at", curr);
-            if (db instanceof OpenQuizRepository)
-                a.quiz.put("last_finished_at", curr);
-
             String url = saveStudentTashrihiAnswers(a.quiz, questionId,
                     a.student.getList("answers", Document.class), db, file
             );
 
-            return generateSuccessMsg("data", new JSONObject()
-                    .put("reminder", a.reminder)
-                    .put("url", url)
+            return generateSuccessMsg(
+                    new JSONObject()
+                            .put("revision", a.student.getOrDefault("answers_revision", 0L))
+                            .put("saved", true)
+                            .put("requestId", submission.optString("requestId"))
+                            .put("reminder", a.reminder)
+                            .put("url", url)
+            );
+        } catch (ConcurrentModificationException x) {
+            irysc.gachesefid.Utility.Utility.printException(x);
+            return submissionError("CONFLICT", "پاسخ‌ها تغییر کرده‌اند. لطفاً پاسخ‌های ذخیره‌شده را دریافت و بررسی کنید.");
+        } catch (InvalidFieldsException x) {
+            return submissionError("EXAM_UNAVAILABLE", x.getMessage()
             );
 
         } catch (Exception x) {
-            return generateErr(x.getMessage());
+            irysc.gachesefid.Utility.Utility.printException(x);
+            return submissionError("SAVE_FAILED", "فایل ذخیره نشد. لطفاً اتصال اینترنت را بررسی و دوباره تلاش کنید.");
         }
     }
 
-    public static String buy(ObjectId userId, ObjectId packageId,
-                             JSONArray ids, JSONArray studentIds,
-                             double money, String phone, String mail,
-                             String name, String offcode) {
+    public static String buy(
+            ObjectId userId,
+            ObjectId packageId,
+            JSONArray ids,
+            double money,
+            String phone,
+            String mail,
+            String name,
+            String offcode
+    ) {
         Document quizPackage = null;
         Document off = null;
         long curr = System.currentTimeMillis();
 
         if (packageId != null) {
             quizPackage = packageRepository.findById(packageId);
-            if (quizPackage == null ||
-                    (quizPackage.containsKey("expire_at") && quizPackage.getLong("expire_at") < curr)
-            )
-                return JSON_NOT_VALID_PARAMS;
+            if (
+                    quizPackage == null || (quizPackage.containsKey("expire_at") && quizPackage.getLong("expire_at") < curr)
+            ) return JSON_NOT_VALID_PARAMS;
         }
 
         if (offcode != null) {
-            off = validateOffCode(
-                    offcode, userId, curr,
-                    OffCodeSections.GACH_EXAM.getName()
-            );
-
-            if (off == null)
-                return generateErr("کد تخفیف وارد شده معتبر نمی باشد.");
+            off = validateOffCode(offcode, userId, curr, OffCodeSections.GACH_EXAM.getName());
+            if (off == null) return generateErr("کد تخفیف وارد شده معتبر نمی باشد.");
         }
 
         ArrayList<ObjectId> quizIds = new ArrayList<>();
         for (int i = 0; i < ids.length(); i++) {
-            if (!ObjectId.isValid(ids.getString(i)))
-                return JSON_NOT_VALID_PARAMS;
+            if (!ObjectId.isValid(ids.getString(i))) return JSON_NOT_VALID_PARAMS;
 
             ObjectId quizId = new ObjectId(ids.getString(i));
-            if (quizPackage != null &&
-                    !quizPackage.getList("quizzes", ObjectId.class).contains(quizId))
-                return JSON_NOT_VALID_PARAMS;
+            if (
+                    quizPackage != null && !quizPackage.getList("quizzes", ObjectId.class).contains(quizId)
+            ) return JSON_NOT_VALID_PARAMS;
 
             quizIds.add(quizId);
         }
 
-        ArrayList<Document> quizzes = iryscQuizRepository.find(
+        Set<ObjectId> iryscEnrollments = iryscQuizRepository.enrolledExams(userId);
+        Set<ObjectId> openEnrollments = openQuizRepository.enrolledExams(userId);
+        List<ExamMetadata> quizzes = iryscQuizRepository.metadata(
                 and(
                         in("_id", quizIds),
                         eq("visibility", true),
                         lt("start_registry", curr),
-                        nin("students._id", userId),
-                        or(
-                                exists("end_registry", false),
-                                gt("end_registry", curr)
-                        )
-                ), null
-        );
+                        nin("_id", iryscEnrollments),
+                        or(exists("end_registry", false), gt("end_registry", curr))
+                ), null, null, 0, 0);
 
         ArrayList<Document> escapeQuizzes = escapeQuizRepository.find(
-                and(
-                        in("_id", quizIds),
-                        nin("students._id", userId)
-                ), null
+                and(in("_id", quizIds), nin("students._id", userId)),
+                null
         );
 
-        ArrayList<Document> openQuizzes = openQuizRepository.find(
-                and(
-                        in("_id", quizIds),
-                        nin("students._id", userId)
-                ), null
-        );
+        List<ExamMetadata> openQuizzes = openQuizRepository.metadata(
+                and(in("_id", quizIds), nin("_id", openEnrollments)), null, null, 0, 0);
 
-        if (quizzes.size() + openQuizzes.size() + escapeQuizzes.size() != quizIds.size() ||
-                (studentIds != null &&
-                        (escapeQuizzes.size() > 0 || openQuizzes.size() > 0)
-                )
-        )
-            return JSON_NOT_VALID_PARAMS;
+        if (quizzes.size() + openQuizzes.size() + escapeQuizzes.size() != quizIds.size()) return JSON_NOT_VALID_PARAMS;
 
-        ArrayList<ObjectId> studentOIds = null;
-        if (studentIds != null) {
-            Document school = schoolRepository.findOne(eq("user_id", userId), JUST_ID);
-            if (school == null)
-                return JSON_NOT_ACCESS;
-
-            ObjectId schoolId = school.getObjectId("_id");
-            studentOIds = new ArrayList<>();
-
-            for (int i = 0; i < studentIds.length(); i++) {
-                if (!ObjectId.isValid(studentIds.getString(i)))
-                    return JSON_NOT_VALID_PARAMS;
-                studentOIds.add(new ObjectId(studentIds.getString(i)));
-            }
-
-            //todo: check group registration
-            if (userRepository.count(and(
-                    in("_id", studentOIds),
-                    exists("school"),
-                    eq("school._id", schoolId)
-            )) != studentOIds.size())
-                return JSON_NOT_ACCESS;
-        }
-
-        int totalNeededCap = studentOIds != null ? studentOIds.size() : 1;
-        if(quizzes.size() > 0) {
-            for(Document quiz : quizzes) {
-                if(Math.max(
-                        (int)quiz.getOrDefault("capacity", 10000) - (int)quiz.getOrDefault("registered", 0), 0
-                ) < totalNeededCap)
-                    return generateErr("ظرفیت باقی مانده در آزمون " + quiz.getString("title") + " کمتر از ظرفیت مدنظر شما می باشد");
+        if (!quizzes.isEmpty()) {
+            for (ExamMetadata quiz : quizzes) {
+                if (
+                        (quiz.getCapacity() == null ? 10000 : quiz.getCapacity()) -
+                                (quiz.getRegistered() == null ? 0 : quiz.getRegistered()) < 1
+                ) return generateErr(
+                        "ظرفیت باقی مانده در آزمون " + quiz.getTitle() + " کمتر از ظرفیت مدنظر شما می باشد"
+                );
             }
         }
-        if(escapeQuizzes.size() > 0) {
-            for(Document quiz : escapeQuizzes) {
-                if(Math.max(
-                        (int)quiz.getOrDefault("capacity", 10000) - (int)quiz.getOrDefault("registered", 0), 0
-                ) < totalNeededCap)
-                    return generateErr("ظرفیت باقی مانده در آزمون " + quiz.getString("title") + " کمتر از ظرفیت مدنظر شما می باشد");
+        if (!escapeQuizzes.isEmpty()) {
+            for (Document quiz : escapeQuizzes) {
+                if (
+                        Math.max((int) quiz.getOrDefault("capacity", 10000) - (int) quiz.getOrDefault("registered", 0), 0) <
+                                1
+                ) return generateErr(
+                        "ظرفیت باقی مانده در آزمون " + quiz.getString("title") + " کمتر از ظرفیت مدنظر شما می باشد"
+                );
             }
         }
 
-        return doBuy(userId, phone, mail, name, money,
-                quizPackage, off, quizzes,
-                studentOIds != null ? null : openQuizzes,
-                studentOIds != null ? null : escapeQuizzes,
-                studentOIds
-        );
+        return doBuy(userId, phone, mail, name, money, quizPackage, off, quizzes, openQuizzes, escapeQuizzes);
     }
 
     public static String buyOnlineQuiz(ObjectId userId, ObjectId id, String teamName,
@@ -1405,9 +1444,9 @@ public class StudentQuizController {
 
         if (off != null) {
             offAmount +=
-                    off.getString("type").equals(OffCodeTypes.PERCENT.getName()) ?
-                            shouldPayDouble * off.getInteger("amount") / 100.0 :
-                            off.getInteger("amount")
+                    off.getString("type").equals(OffCodeTypes.PERCENT.getName())
+                            ? (shouldPayDouble * off.getInteger("amount")) / 100.0
+                            : off.getInteger("amount")
             ;
             shouldPayDouble = totalPrice - offAmount;
         }
@@ -1599,7 +1638,7 @@ public class StudentQuizController {
             return JSON_NOT_VALID_ID;
 
         if (
-                !(boolean) quiz.getOrDefault("pay_by_student", false)
+                !((boolean) quiz.getOrDefault("pay_by_student", false))
                         || !quiz.getBoolean("visibility")
         )
             return JSON_NOT_ACCESS;
@@ -1671,40 +1710,29 @@ public class StudentQuizController {
 
     }
 
-    private static String doBuy(ObjectId studentId,
-                                String phone,
-                                String mail,
-                                String stdName,
-                                double money,
-                                Document quizPackage,
-                                Document off,
-                                ArrayList<Document> quizzes,
-                                ArrayList<Document> openQuizzes,
-                                ArrayList<Document> escapeQuizzes,
-                                ArrayList<ObjectId> studentIds
-    ) {
 
+    private static String doBuy(
+            ObjectId studentId,
+            String phone,
+            String mail,
+            String stdName,
+            double money,
+            Document quizPackage,
+            Document off,
+            List<ExamMetadata> quizzes,
+            List<ExamMetadata> openQuizzes,
+            ArrayList<Document> escapeQuizzes
+    ) {
         long curr = System.currentTimeMillis();
         int totalPrice = 0;
 
-        if (studentIds == null) {
-            for (Document quiz : quizzes)
-                totalPrice += quiz.getInteger("price");
+        for (ExamMetadata quiz : quizzes) totalPrice += quiz.getPrice();
 
-            for (Document quiz : openQuizzes)
-                totalPrice += quiz.getInteger("price");
+        for (ExamMetadata quiz : openQuizzes) totalPrice += quiz.getPrice();
 
-            for (Document quiz : escapeQuizzes)
-                totalPrice += quiz.getInteger("price");
+        for (Document quiz : escapeQuizzes) totalPrice += quiz.getInteger("price");
 
-        } else
-            for (Document quiz : quizzes)
-                totalPrice += quiz.getInteger("price") * studentIds.size();
-
-        if (off == null)
-            off = findAccountOff(
-                    studentId, curr, OffCodeSections.GACH_EXAM.getName()
-            );
+        if (off == null) off = findAccountOff(studentId, curr, OffCodeSections.GACH_EXAM.getName());
 
         int packageOff = 0;
         boolean usePackageOff = false;
@@ -1716,46 +1744,34 @@ public class StudentQuizController {
             }
         }
 
-        double offAmount = totalPrice * packageOff / 100.0;
+        double offAmount = (totalPrice * packageOff) / 100.0;
         double shouldPayDouble = totalPrice - offAmount;
 
-        if (studentIds != null) {
-            int groupRegistrationOff = irysc.gachesefid.Utility.Utility.getConfig().getInteger("school_off_percent");
-            offAmount += shouldPayDouble * groupRegistrationOff / 100.0;
-            shouldPayDouble = totalPrice - offAmount;
-        }
-
         if (off != null) {
-            offAmount +=
-                    off.getString("type").equals(OffCodeTypes.PERCENT.getName()) ?
-                            shouldPayDouble * off.getInteger("amount") / 100.0 :
-                            off.getInteger("amount")
-            ;
+            offAmount += off.getString("type").equals(OffCodeTypes.PERCENT.getName())
+                    ? (shouldPayDouble * off.getInteger("amount")) / 100.0
+                    : off.getInteger("amount");
             shouldPayDouble = totalPrice - offAmount;
         }
 
         int shouldPay = (int) shouldPayDouble;
         ArrayList<ObjectId> quizIds = new ArrayList<>();
-        for (Document quiz : quizzes)
-            quizIds.add(quiz.getObjectId("_id"));
+        for (ExamMetadata quiz : quizzes) quizIds.add((ObjectId) quiz.getId());
 
         ArrayList<ObjectId> openQuizIds = new ArrayList<>();
-        for (Document quiz : openQuizzes)
-            openQuizIds.add(quiz.getObjectId("_id"));
+        for (ExamMetadata quiz : openQuizzes) openQuizIds.add((ObjectId) quiz.getId());
 
         ArrayList<ObjectId> escapeQuizIds = new ArrayList<>();
-        for (Document quiz : escapeQuizzes)
-            escapeQuizIds.add(quiz.getObjectId("_id"));
+        for (Document quiz : escapeQuizzes) escapeQuizIds.add(quiz.getObjectId("_id"));
 
-        ArrayList<ObjectId> allQuizzesIds = quizIds;
+        ArrayList<ObjectId> allQuizzesIds = new ArrayList<>(quizIds);
         allQuizzesIds.addAll(openQuizIds);
         allQuizzesIds.addAll(escapeQuizIds);
 
         if (shouldPay - money <= 100) {
             double newUserMoney = money;
 
-            if (shouldPay > 100)
-                newUserMoney = payFromWallet(shouldPay, money, studentId);
+            if (shouldPay > 100) newUserMoney = payFromWallet(shouldPay, money, studentId);
 
             Document finalOff = off;
             boolean finalUsePackageOff = usePackageOff;
@@ -1769,11 +1785,7 @@ public class StudentQuizController {
                         .append("section", OffCodeSections.GACH_EXAM.getName())
                         .append("products", allQuizzesIds);
 
-                if (finalUsePackageOff)
-                    doc.put("package_id", quizPackage.getObjectId("_id"));
-
-                if (studentIds != null)
-                    doc.append("student_ids", studentIds);
+                if (finalUsePackageOff) doc.put("package_id", quizPackage.getObjectId("_id"));
 
                 if (finalOff != null) {
                     doc.append("off_code", finalOff.getObjectId("_id"));
@@ -1781,88 +1793,69 @@ public class StudentQuizController {
                 }
 
                 transactionRepository.insertOne(doc);
-                if (studentIds != null) {
-                    new RegularQuizController()
-                            .registry(studentIds, phone, mail, quizIds, 0);
+                new TashrihiQuizController().registry(
+                        studentId,
+                        phone,
+                        mail,
+                        quizIds,
+                        0,
+                        doc.getObjectId("_id"),
+                        stdName
+                );
 
-                    //todo: group registration for tashrihi quiz
-                } else {
-                    new TashrihiQuizController()
-                            .registry(studentId, phone, mail, quizIds, 0, doc.getObjectId("_id"), stdName);
+                new RegularQuizController().registry(
+                        studentId,
+                        phone,
+                        mail,
+                        quizIds,
+                        0,
+                        doc.getObjectId("_id"),
+                        stdName
+                );
 
-                    new RegularQuizController()
-                            .registry(studentId, phone, mail, quizIds, 0, doc.getObjectId("_id"), stdName);
+                new OpenQuiz().registry(studentId, phone, mail, openQuizIds, 0, doc.getObjectId("_id"), stdName);
 
-                    new OpenQuiz()
-                            .registry(studentId, phone, mail, openQuizIds, 0, doc.getObjectId("_id"), stdName);
+                new EscapeQuizController().registry(
+                        studentId,
+                        phone,
+                        mail,
+                        escapeQuizIds,
+                        0,
+                        doc.getObjectId("_id"),
+                        stdName
+                );
 
-                    new EscapeQuizController()
-                            .registry(studentId, phone, mail, escapeQuizIds, 0, doc.getObjectId("_id"), stdName);
-                }
-
-                if (finalOff != null) {
-                    BasicDBObject update;
-
-                    if (finalOff.containsKey("is_public") &&
-                            finalOff.getBoolean("is_public")
-                    ) {
-                        List<ObjectId> students = finalOff.getList("students", ObjectId.class);
-                        students.add(studentId);
-                        update = new BasicDBObject("students", students);
-                    } else {
-
-                        update = new BasicDBObject("used", true)
-                                .append("used_at", curr)
-                                .append("used_section", OffCodeSections.GACH_EXAM.getName())
-                                .append("used_for", allQuizzesIds);
-                    }
-
-                    offcodeRepository.updateOne(
-                            finalOff.getObjectId("_id"),
-                            new BasicDBObject("$set", update)
-                    );
-                }
+                consumeOff(doc);
 
                 if (finalUsePackageOff) {
                     quizPackage.put("buyers", quizPackage.getInteger("buyers") + 1);
-                    packageRepository.replaceOne(
-                            quizPackage.getObjectId("_id"), quizPackage
-                    );
+                    packageRepository.replaceOne(quizPackage.getObjectId("_id"), quizPackage);
                 }
 
                 allQuizzesIds.forEach(refId ->
-                        PointController.addPointForAction(studentId, Action.BUY_EXAM, refId, null));
+                        PointController.addPointForAction(studentId, Action.BUY_EXAM, refId, null)
+                );
                 // todo: check badge
             }).start();
 
-            return irysc.gachesefid.Utility.Utility.generateSuccessMsg(
-                    "action", "success",
-                    new PairValue("refId", newUserMoney)
-            );
+            return generateSuccessMsg("action", "success", new PairValue("refId", newUserMoney));
         }
 
         long orderId = Math.abs(new Random().nextLong());
-        while (transactionRepository.exist(
-                eq("order_id", orderId)
-        )) {
+        while (transactionRepository.exist(eq("order_id", orderId))) {
             orderId = Math.abs(new Random().nextLong());
         }
 
-        Document doc =
-                new Document("user_id", studentId)
-                        .append("account_money", money)
-                        .append("amount", (int) (shouldPay - money))
-                        .append("created_at", curr)
-                        .append("status", "init")
-                        .append("order_id", orderId)
-                        .append("products", allQuizzesIds)
-                        .append("section", OffCodeSections.GACH_EXAM.getName());
+        Document doc = new Document("user_id", studentId)
+                .append("account_money", money)
+                .append("amount", (int) (shouldPay - money))
+                .append("created_at", curr)
+                .append("status", "init")
+                .append("order_id", orderId)
+                .append("products", allQuizzesIds)
+                .append("section", OffCodeSections.GACH_EXAM.getName());
 
-        if (studentIds != null)
-            doc.append("student_ids", studentIds);
-
-        if (quizPackage != null)
-            doc.put("package_id", quizPackage.getObjectId("_id"));
+        if (quizPackage != null) doc.put("package_id", quizPackage.getObjectId("_id"));
 
         if (off != null) {
             doc.append("off_code", off.getObjectId("_id"));
@@ -1924,8 +1917,7 @@ public class StudentQuizController {
 
                 if (uploadableList.get(i)) {
 
-                    String folder = db instanceof IRYSCQuizRepository ?
-                            IRYSCQuizRepository.FOLDER + "/studentAnswers/" :
+                    String folder = 
                             SchoolQuizRepository.FOLDER + "/studentAnswers/";
 
                     question.put("stdAns", STATICS_SERVER + folder + stdAnswers.get(idx).getString("answer"));
@@ -1951,7 +1943,7 @@ public class StudentQuizController {
         jsonObject.put("questions", questionsJSONArr);
         jsonObject.put("quizInfo", quizJSON);
 
-        return generateSuccessMsg("data", jsonObject);
+        return generateSuccessMsg(jsonObject);
 
     }
 
@@ -2023,7 +2015,7 @@ public class StudentQuizController {
 
         jsonObject.put("file", STATICS_SERVER + base + "/" + quiz.getString("question_file"));
 
-        return generateSuccessMsg("data", jsonObject);
+        return generateSuccessMsg(jsonObject);
     }
 
     public static String returnQuiz(Document quiz, Document stdDoc,
@@ -2091,7 +2083,7 @@ public class StudentQuizController {
         jsonObject.put("questions", questionsJSONArr);
         jsonObject.put("quizInfo", quizJSON);
 
-        return generateSuccessMsg("data", jsonObject);
+        return generateSuccessMsg(jsonObject);
 
     }
 
@@ -2147,7 +2139,7 @@ public class StudentQuizController {
         jsonObject.put("questions", questionsJSONArr);
         jsonObject.put("quizInfo", quizJSON);
 
-        return generateSuccessMsg("data", jsonObject);
+        return generateSuccessMsg(jsonObject);
 
     }
 
@@ -2180,7 +2172,7 @@ public class StudentQuizController {
         jsonObject.put("questions", questionsJSONArr);
         jsonObject.put("quizInfo", quizJSON);
 
-        return generateSuccessMsg("data", jsonObject);
+        return generateSuccessMsg(jsonObject);
     }
 
     public static String payCustomQuiz(Document user,
@@ -2234,9 +2226,9 @@ public class StudentQuizController {
         if (off != null) {
 
             offAmount =
-                    off.getString("type").equals(OffCodeTypes.PERCENT.getName()) ?
-                            totalPrice * off.getInteger("amount") / 100.0 :
-                            off.getInteger("amount");
+                    off.getString("type").equals(OffCodeTypes.PERCENT.getName())
+                            ? (totalPrice * off.getInteger("amount")) / 100.0
+                            : off.getInteger("amount");
 
             shouldPayDouble = totalPrice - offAmount;
         }
@@ -2417,18 +2409,19 @@ public class StudentQuizController {
         );
 
         if (off == null)
-            return generateSuccessMsg("data", new JSONObject()
+            return generateSuccessMsg(new JSONObject()
                     .put("price", totalPrice)
                     .put("id", oId)
             );
 
-        return generateSuccessMsg("data", new JSONObject()
-                .put("price", totalPrice)
-                .put("off", new JSONObject()
-                        .put("type", off.getString("type"))
-                        .put("amount", off.getInteger("amount"))
-                )
-                .put("id", oId)
+        return generateSuccessMsg(
+                new JSONObject()
+                        .put("price", totalPrice)
+                        .put("off", new JSONObject()
+                                .put("type", off.getString("type"))
+                                .put("amount", off.getInteger("amount"))
+                        )
+                        .put("id", oId)
         );
     }
 
@@ -2695,7 +2688,7 @@ public class StudentQuizController {
             ));
         }
 
-        return generateSuccessMsg("data", data);
+        return generateSuccessMsg(data);
     }
 
     public static String myHW(ObjectId userId, ObjectId hwId) {
@@ -2723,7 +2716,7 @@ public class StudentQuizController {
                 hw, false, userId
         );
 
-        return generateSuccessMsg("data", jsonObject);
+        return generateSuccessMsg(jsonObject);
     }
 
 }

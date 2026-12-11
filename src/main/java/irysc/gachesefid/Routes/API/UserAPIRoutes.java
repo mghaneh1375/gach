@@ -1,5 +1,12 @@
 package irysc.gachesefid.Routes.API;
 
+import static com.mongodb.client.model.Filters.*;
+import static com.mongodb.client.model.Updates.set;
+import static irysc.gachesefid.Main.GachesefidApplication.activationRepository;
+import static irysc.gachesefid.Main.GachesefidApplication.userRepository;
+import static irysc.gachesefid.Utility.StaticValues.*;
+import static irysc.gachesefid.Utility.Utility.*;
+
 import com.mashape.unirest.http.HttpResponse;
 import com.mashape.unirest.http.Unirest;
 import com.mashape.unirest.http.exceptions.UnirestException;
@@ -27,6 +34,9 @@ import irysc.gachesefid.Utility.Utility;
 import irysc.gachesefid.Validator.JSONConstraint;
 import irysc.gachesefid.Validator.ObjectIdConstraint;
 import irysc.gachesefid.Validator.StrongJSONConstraint;
+import javax.servlet.http.HttpServletRequest;
+import javax.validation.constraints.Digits;
+import javax.validation.constraints.NotBlank;
 import org.bson.Document;
 import org.bson.types.ObjectId;
 import org.json.JSONArray;
@@ -37,17 +47,6 @@ import org.springframework.stereotype.Controller;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
-
-import javax.servlet.http.HttpServletRequest;
-import javax.validation.constraints.Digits;
-import javax.validation.constraints.NotBlank;
-
-import static com.mongodb.client.model.Filters.*;
-import static com.mongodb.client.model.Updates.set;
-import static irysc.gachesefid.Main.GachesefidApplication.activationRepository;
-import static irysc.gachesefid.Main.GachesefidApplication.userRepository;
-import static irysc.gachesefid.Utility.StaticValues.*;
-import static irysc.gachesefid.Utility.Utility.*;
 
 
 @RestController
@@ -150,7 +149,7 @@ public class UserAPIRoutes extends Router {
                         }
 
                         userRepository.replaceOne(user.getObjectId("_id"), user);
-                        return generateSuccessMsg("data", code);
+                        return generateSuccessMsg(code);
                     }
 
                     if (!res.equals("nok4")) {
@@ -428,7 +427,6 @@ public class UserAPIRoutes extends Router {
                                                String.class, String.class, String.class,
                                                String.class, String.class, String.class,
                                                String.class
-
                                        }
                                ) String json
     ) throws UnAuthException, NotActivateAccountException, InvalidFieldsException {
@@ -768,9 +766,11 @@ public class UserAPIRoutes extends Router {
 
     @GetMapping(value = "/myTransactions")
     @ResponseBody
-    public String myTransactions(HttpServletRequest request
+    public String myTransactions(
+            HttpServletRequest request,
+            @RequestParam(defaultValue = "1") int pageIndex
     ) throws UnAuthException {
-        return PayPing.myTransactions(getUserId(request));
+        return PayPing.myTransactions(getUserId(request), pageIndex);
     }
 
     @GetMapping(value = "/getEducationalHistory/{userId}")

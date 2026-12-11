@@ -1,5 +1,8 @@
 package irysc.gachesefid.Service.Question;
 
+import irysc.gachesefid.Service.Quiz.ExamQuestionService;
+import irysc.gachesefid.entity.quiz.separated.ImmutableExamMetadata;
+import irysc.gachesefid.DB.SeparatedQuizRepository;
 import com.mongodb.client.model.InsertOneModel;
 import com.mongodb.client.model.WriteModel;
 import irysc.gachesefid.Controllers.Jobs;
@@ -13,9 +16,6 @@ import irysc.gachesefid.Service.MyService;
 import irysc.gachesefid.Service.Question.model.AddBatchQuestionResult;
 import irysc.gachesefid.Service.Question.model.AddBatchQuestionServiceResponse;
 import irysc.gachesefid.Service.Question.model.References;
-import irysc.gachesefid.Service.Quiz.IryscQuizService;
-import irysc.gachesefid.Service.Quiz.OpenQuizService;
-import irysc.gachesefid.Service.Quiz.QuizService;
 import irysc.gachesefid.Service.Quiz.model.AddQuestionToQuizResult;
 import irysc.gachesefid.Utility.Excel;
 import irysc.gachesefid.Utility.FileUtils;
@@ -24,7 +24,6 @@ import irysc.gachesefid.adaptor.crop.model.CropAdaptorResponse;
 import irysc.gachesefid.adaptor.crop.model.CropResponse;
 import irysc.gachesefid.adaptor.crop.service.CropService;
 import irysc.gachesefid.entity.QuestionEntity;
-import irysc.gachesefid.entity.quiz.QuizEntity;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.Row;
 import org.bson.Document;
@@ -50,17 +49,8 @@ import static irysc.gachesefid.Utility.Utility.*;
 public class QuestionService extends MyService {
 
     private final CropService cropService;
-    private final OpenQuizService openQuizService;
-    private final IryscQuizService iryscQuizService;
-
-    public QuestionService(
-            CropService cropService,
-            OpenQuizService openQuizService,
-            IryscQuizService iryscQuizService
-    ) {
+    public QuestionService(CropService cropService) {
         this.cropService = cropService;
-        this.openQuizService = openQuizService;
-        this.iryscQuizService = iryscQuizService;
     }
 
     public ResponseEntity<ResponseDto<AddBatchQuestionServiceResponse>> cropAndAddQuestionsToQuiz(
@@ -70,17 +60,9 @@ public class QuestionService extends MyService {
             ObjectId quizId,
             AllKindQuiz quizMode
     ) {
-        QuizService quizService;
-        switch (quizMode) {
-            case IRYSC:
-            default:
-                quizService = iryscQuizService;
-                break;
-            case OPEN:
-                quizService = openQuizService;
-        }
-
-        QuizEntity quiz = quizService.find(quizId);
+        SeparatedQuizRepository repository = quizMode == AllKindQuiz.OPEN ? openQuizRepository : iryscQuizRepository;
+        ImmutableExamMetadata quiz = repository.immutableMetadata(quizId);
+        if (quiz == null) throw new InvalidFieldsException(JSON_NOT_VALID_ID);
         CropAdaptorResponse<CropResponse> cropQuestionsResponse;
         try {
             cropQuestionsResponse = cropService.crop(questionPDF);
@@ -122,7 +104,7 @@ public class QuestionService extends MyService {
         );
 
         if (result.getErrors() != null &&
-                result.getErrors().size() > 0
+                !result.getErrors().isEmpty()
         ) {
             return new ResponseEntity<>(
                     ResponseDto.builder(AddBatchQuestionServiceResponse.class)
@@ -139,8 +121,8 @@ public class QuestionService extends MyService {
             );
         }
 
-        AddQuestionToQuizResult addQuestionToQuizResult = quizService.addQuestionsToQuizAutomatically(
-                quiz, result.getInsertedItems()
+        AddQuestionToQuizResult addQuestionToQuizResult = ExamQuestionService.add(
+                repository, quiz, result.getInsertedItems()
         );
 
         if (addQuestionToQuizResult.getErrors().size() > 0) {

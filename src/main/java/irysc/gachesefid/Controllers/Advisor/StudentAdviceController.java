@@ -1,5 +1,15 @@
 package irysc.gachesefid.Controllers.Advisor;
 
+import static com.mongodb.client.model.Filters.*;
+import static com.mongodb.client.model.Updates.set;
+import static irysc.gachesefid.Controllers.Advisor.AdvisorController.returnRequests;
+import static irysc.gachesefid.Controllers.Advisor.AdvisorController.setAdvisor;
+import static irysc.gachesefid.Controllers.Advisor.Utility.*;
+import static irysc.gachesefid.Controllers.Finance.PayPing.goToPayment;
+import static irysc.gachesefid.Main.GachesefidApplication.*;
+import static irysc.gachesefid.Utility.StaticValues.*;
+import static irysc.gachesefid.Utility.Utility.*;
+
 import com.mongodb.BasicDBObject;
 import com.mongodb.client.model.Sorts;
 import irysc.gachesefid.Controllers.Badge.BadgeController;
@@ -10,24 +20,13 @@ import irysc.gachesefid.Models.Action;
 import irysc.gachesefid.Models.OffCodeSections;
 import irysc.gachesefid.Models.OffCodeTypes;
 import irysc.gachesefid.Utility.Utility;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Random;
 import org.bson.Document;
 import org.bson.types.ObjectId;
 import org.json.JSONArray;
 import org.json.JSONObject;
-
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Random;
-
-import static com.mongodb.client.model.Filters.*;
-import static com.mongodb.client.model.Updates.set;
-import static irysc.gachesefid.Controllers.Advisor.AdvisorController.returnRequests;
-import static irysc.gachesefid.Controllers.Advisor.AdvisorController.setAdvisor;
-import static irysc.gachesefid.Controllers.Advisor.Utility.*;
-import static irysc.gachesefid.Controllers.Finance.PayPing.goToPayment;
-import static irysc.gachesefid.Main.GachesefidApplication.*;
-import static irysc.gachesefid.Utility.StaticValues.*;
-import static irysc.gachesefid.Utility.Utility.*;
 
 public class StudentAdviceController {
 
@@ -73,7 +72,7 @@ public class StudentAdviceController {
 
             scheduleRepository.replaceOne(schedule.getObjectId("_id"), schedule);
 
-            return generateSuccessMsg("data", new JSONObject()
+            return generateSuccessMsg(new JSONObject()
                     .put("days", convertScheduleToJSON(schedule, null))
             );
 
@@ -119,7 +118,7 @@ public class StudentAdviceController {
             jsonArray.put(jsonObject);
         }
 
-        return generateSuccessMsg("data", jsonArray);
+        return generateSuccessMsg(jsonArray);
     }
 
     public static String rate(ObjectId userId, ObjectId advisorId, int rate) {
@@ -151,7 +150,7 @@ public class StudentAdviceController {
         oldTotalRate -= oldRate;
         oldTotalRate += rate;
 
-        double newRate = Math.round(oldTotalRate / rateCount * 100.0) / 100.0;
+        double newRate = Math.round((oldTotalRate / rateCount) * 100.0) / 100.0;
         advisor.put("rate", newRate);
         advisor.put("rate_count", rateCount);
 
@@ -223,8 +222,7 @@ public class StudentAdviceController {
         double offAmount = 0;
         if (off != null) {
             offAmount +=
-                    off.getString("type").equals(OffCodeTypes.PERCENT.getName()) ?
-                            shouldPay * off.getInteger("amount") / 100.0 :
+                    off.getString("type").equals(OffCodeTypes.PERCENT.getName()) ? (shouldPay * off.getInteger("amount")) / 100.0 :
                             off.getInteger("amount")
             ;
             shouldPay -= offAmount;
@@ -467,7 +465,8 @@ public class StudentAdviceController {
             lifeScheduleRepository.insertOne(schedule);
         }
 
-        return generateSuccessMsg("data", new JSONObject()
+        return generateSuccessMsg(
+            new JSONObject()
                 .put("days", convertLifeScheduleToJSON(schedule, isOwner))
                 .put("exams", schedule.getList("exams", String.class))
         );
@@ -496,7 +495,7 @@ public class StudentAdviceController {
                 ), new BasicDBObject(isAdvisor ? "user_id" : "advisor_id", true)
         );
         if (req == null)
-            return generateSuccessMsg("data", jsonArray);
+            return generateSuccessMsg(jsonArray);
 
         scheduleRepository.find(
                 isAdvisor ? and(
@@ -513,7 +512,7 @@ public class StudentAdviceController {
                         .put("id", document.getObjectId("_id").toString())
         ));
 
-        return generateSuccessMsg("data", jsonArray);
+        return generateSuccessMsg(jsonArray);
     }
 
     public static String mySchedule(
@@ -593,8 +592,8 @@ public class StudentAdviceController {
         }
         Document user = userRepository.findById(schedule.getObjectId("user_id"));
 
-        return generateSuccessMsg("data",
-                jsonObject
+        return generateSuccessMsg(
+            jsonObject
                         .put("weekStartAt", schedule.get("week_start_at"))
                         .put("studentName", user.getString("first_name") + " " + user.getString("last_name"))
                         .put("studentId", schedule.getObjectId("user_id").toString())
@@ -630,7 +629,7 @@ public class StudentAdviceController {
 
         }
 
-        return generateSuccessMsg("data", jsonArray);
+        return generateSuccessMsg(jsonArray);
     }
 
     public static String notifyAdvisorForSchedule(ObjectId scheduleId, String studentName, ObjectId studentId) {

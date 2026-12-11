@@ -1,10 +1,15 @@
 package irysc.gachesefid.Routes.API.Quiz;
 
 
+import static irysc.gachesefid.Utility.Utility.generateSuccessMsg;
+import irysc.gachesefid.DB.SeparatedQuizRepository;
+import static irysc.gachesefid.DB.ExamRepositories.examRepository;
+import static irysc.gachesefid.DB.ExamRepositories.separatedExam;
+import irysc.gachesefid.Controllers.Quiz.ExamAnswerSheetController;
+import irysc.gachesefid.Controllers.Quiz.ExamAttemptController;
 import irysc.gachesefid.Controllers.Content.StudentContentController;
 import irysc.gachesefid.Controllers.Quiz.*;
 import irysc.gachesefid.DB.Common;
-import irysc.gachesefid.Exception.NotAccessException;
 import irysc.gachesefid.Exception.NotActivateAccountException;
 import irysc.gachesefid.Exception.UnAuthException;
 import irysc.gachesefid.Kavenegar.utils.PairValue;
@@ -26,7 +31,6 @@ import org.springframework.core.io.InputStreamResource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
-import org.springframework.stereotype.Controller;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
@@ -38,8 +42,10 @@ import java.io.ByteArrayInputStream;
 import java.io.File;
 
 import static irysc.gachesefid.Main.GachesefidApplication.*;
-import static irysc.gachesefid.Utility.StaticValues.*;
+import static irysc.gachesefid.Utility.StaticValues.JSON_NOT_ACCESS;
+import static irysc.gachesefid.Utility.StaticValues.JSON_NOT_VALID_PARAMS;
 import static irysc.gachesefid.Utility.Utility.convertPersian;
+import static irysc.gachesefid.Utility.Utility.generateErr;
 
 @RestController
 @RequestMapping(path = "/quiz/public/")
@@ -47,14 +53,13 @@ import static irysc.gachesefid.Utility.Utility.convertPersian;
 public class StudentQuizAPIRoutes extends Router {
 
     private Common selectDB(String mode) {
-        return mode.equalsIgnoreCase(AllKindQuiz.OPEN.getName()) ?
-                openQuizRepository :
-                mode.equalsIgnoreCase(AllKindQuiz.ONLINESTANDING.getName()) ?
+
+        return mode.equalsIgnoreCase(AllKindQuiz.ONLINESTANDING.getName()) ?
                         onlineStandQuizRepository :
                         mode.equalsIgnoreCase(AllKindQuiz.ESCAPE.getName()) ?
                                 escapeQuizRepository :
                                 mode.equalsIgnoreCase(AllKindQuiz.CONTENT.getName()) ?
-                                        contentQuizRepository : iryscQuizRepository;
+                                        contentQuizRepository : schoolQuizRepository;
     }
 
     @GetMapping(value = "get/{mode}")
@@ -71,21 +76,23 @@ public class StudentQuizAPIRoutes extends Router {
         boolean isAdmin = false;
         try {
             isAdmin = Authorization.isAdmin(getUserTokenInfo(request).getAccesses());
+        } catch (Exception ignore) {
         }
-        catch (Exception ignore) {}
 
-        if (mode.equalsIgnoreCase(AllKindQuiz.IRYSC.getName()) ||
-                mode.equalsIgnoreCase(AllKindQuiz.ESCAPE.getName()) ||
+        if (mode.equalsIgnoreCase(AllKindQuiz.IRYSC.getName()))
+            return ExamController.getRegistrable(examRepository(mode), isAdmin, tag, finishedIsNeeded, key);
+
+        if (mode.equalsIgnoreCase(AllKindQuiz.ESCAPE.getName()) ||
                 mode.equalsIgnoreCase(AllKindQuiz.SCHOOL.getName())
         )
             return QuizController.getRegistrable(
-                    mode.equalsIgnoreCase(GeneralKindQuiz.IRYSC.getName()) ? iryscQuizRepository :
-                            mode.equalsIgnoreCase(AllKindQuiz.ESCAPE.getName()) ? escapeQuizRepository :
-                                    schoolQuizRepository,
+                    mode.equalsIgnoreCase(AllKindQuiz.ESCAPE.getName())
+                            ? escapeQuizRepository
+                            : schoolQuizRepository,
                     isAdmin, tag, finishedIsNeeded, key
             );
 
-        if(isAdmin && mode.equalsIgnoreCase(AllKindQuiz.OPEN.getName())) {
+        if (isAdmin && mode.equalsIgnoreCase(AllKindQuiz.OPEN.getName())) {
 //            if(pageIndex == null || pageSize == null)
 //                return JSON_NOT_VALID_PARAMS;
             return OpenQuizController.getAllForAdmin(tag, pageIndex, pageSize, key);
@@ -112,13 +119,11 @@ public class StudentQuizAPIRoutes extends Router {
                     quizId, getUserId(request)
             );
 
-        return StudentQuizController.getMyRecp(
-                mode.equalsIgnoreCase(GeneralKindQuiz.IRYSC.getName()) ?
-                        iryscQuizRepository :
-                        mode.equalsIgnoreCase(AllKindQuiz.ONLINESTANDING.getName()) ?
-                                onlineStandQuizRepository :
-                                mode.equalsIgnoreCase(AllKindQuiz.OPEN.getName()) ?
-                                        openQuizRepository : schoolQuizRepository,
+        return separatedExam(mode)
+                ? StudentQuizController.getMyRecp(examRepository(mode), quizId, getUserId(request))
+                : StudentQuizController.getMyRecp(mode.equalsIgnoreCase(AllKindQuiz.ONLINESTANDING.getName())
+                        ? onlineStandQuizRepository
+                        : schoolQuizRepository,
                 quizId, getUserId(request)
         );
     }
@@ -174,13 +179,11 @@ public class StudentQuizAPIRoutes extends Router {
                     quizId, userTokenInfo.getId(), !isAdmin
             );
 
-        return StudentQuizController.reviewQuiz(
-                mode.equalsIgnoreCase(GeneralKindQuiz.IRYSC.getName()) ?
-                        iryscQuizRepository :
-                        mode.equalsIgnoreCase(AllKindQuiz.ONLINESTANDING.getName()) ?
-                                onlineStandQuizRepository :
-                                mode.equalsIgnoreCase(AllKindQuiz.OPEN.getName()) ?
-                                        openQuizRepository : schoolQuizRepository,
+        return separatedExam(mode)
+                ? StudentQuizController.reviewQuiz(examRepository(mode), quizId, isAdmin ? null : userTokenInfo.getId(), isStudent)
+                : StudentQuizController.reviewQuiz(mode.equalsIgnoreCase(AllKindQuiz.ONLINESTANDING.getName())
+                        ? onlineStandQuizRepository
+                        : schoolQuizRepository,
                 quizId, isAdmin ? null : userTokenInfo.getId(), isStudent
         );
     }
@@ -193,10 +196,9 @@ public class StudentQuizAPIRoutes extends Router {
                        @PathVariable @ObjectIdConstraint ObjectId quizId,
                        @RequestBody @StrongJSONConstraint(params = {"rate"}, paramsType = {Positive.class}) String jsonStr
     ) throws UnAuthException, NotActivateAccountException {
-        if (!mode.equalsIgnoreCase(AllKindQuiz.IRYSC.getName()) &&
+        if (!separatedExam(mode) &&
                 !mode.equalsIgnoreCase(AllKindQuiz.ONLINESTANDING.getName()) &&
-                !mode.equalsIgnoreCase(AllKindQuiz.ESCAPE.getName()) &&
-                !mode.equalsIgnoreCase(AllKindQuiz.OPEN.getName())
+                !mode.equalsIgnoreCase(AllKindQuiz.ESCAPE.getName())
         )
             return JSON_NOT_VALID_PARAMS;
 
@@ -204,6 +206,13 @@ public class StudentQuizAPIRoutes extends Router {
         if (jsonObject.getInt("rate") <= 0 || jsonObject.getInt("rate") > 5)
             return JSON_NOT_VALID_PARAMS;
 
+        if (separatedExam(mode)) {
+            SeparatedQuizRepository repository = examRepository(mode);
+            ObjectId user = getUserId(request);
+            if (repository.immutableMetadata(quizId) == null || !Boolean.TRUE.equals(repository.immutableMetadata(quizId).getVisibility())) return JSON_NOT_ACCESS;
+            if (!repository.rate(quizId, user, jsonObject.getInt("rate"))) return JSON_NOT_ACCESS;
+            return generateSuccessMsg(repository.immutableMetadata(quizId).getRate());
+        }
         return StudentQuizController.rate(selectDB(mode),
                 quizId, getUserId(request), jsonObject.getInt("rate")
         );
@@ -253,20 +262,14 @@ public class StudentQuizAPIRoutes extends Router {
 
         if (mode.contains("pdf")) {
             UserTokenInfo userTokenInfo = getUserTokenInfo(request);
-            return StudentQuizController.launchPDFQuiz(
-                    Authorization.isAdmin(userTokenInfo.getAccesses()) ?
-                            iryscQuizRepository : schoolQuizRepository,
-                    quizId, userTokenInfo.getId()
-            );
+            if (Authorization.isAdmin(userTokenInfo.getAccesses()))
+                return ExamAttemptController.launch(iryscQuizRepository, quizId, userTokenInfo.getId(), true);
+            return StudentQuizController.launchPDFQuiz(schoolQuizRepository, quizId, userTokenInfo.getId());
         }
-
-        return StudentQuizController.launch(
-                mode.equalsIgnoreCase(GeneralKindQuiz.IRYSC.getName()) ?
-                        iryscQuizRepository :
-                        mode.equalsIgnoreCase(AllKindQuiz.OPEN.getName()) ?
-                                openQuizRepository : schoolQuizRepository,
-                quizId, getUserId(request)
-        );
+        if (separatedExam(mode))
+            return ExamAttemptController.launch(examRepository(mode),
+                    quizId, getUserId(request), false);
+        return StudentQuizController.launch(schoolQuizRepository, quizId, getUserId(request));
     }
 
     @GetMapping(value = "getOnlineQuizRankingTable/{quizId}")
@@ -281,15 +284,12 @@ public class StudentQuizAPIRoutes extends Router {
     public String getMySubmits(HttpServletRequest request,
                                @PathVariable @EnumValidator(enumClazz = AllKindQuiz.class) String mode,
                                @PathVariable @ObjectIdConstraint ObjectId quizId
-    ) throws UnAuthException, NotActivateAccountException {
-
-        return StudentQuizController.getMySubmits(
-                mode.equalsIgnoreCase(
-                        GeneralKindQuiz.IRYSC.getName()) ? iryscQuizRepository :
-                        mode.equalsIgnoreCase(AllKindQuiz.SCHOOL.getName()) ?
-                                schoolQuizRepository : null,
-                quizId, getUserId(request)
-        );
+    ) throws UnAuthException {
+        if (separatedExam(mode)) {
+            return ExamAttemptController.getMySubmits(examRepository(mode), quizId, getUserId(request));
+        }
+        return StudentQuizController.getMySubmits(mode.equalsIgnoreCase(AllKindQuiz.SCHOOL.getName()) ? schoolQuizRepository : null,
+                quizId, getUserId(request));
     }
 
     @GetMapping(path = "getMyQuestionPDF/{mode}/{quizId}")
@@ -458,8 +458,12 @@ public class StudentQuizAPIRoutes extends Router {
                     quizId, getUserId(request)
             );
 
-        return AdminReportController.getStudentAnswerSheet(mode.equalsIgnoreCase("school") ? schoolQuizRepository :
-                selectDB(mode), null, quizId, getUserId(request));
+        if (separatedExam(mode))
+            return ExamAnswerSheetController.getStudentAnswerSheet(examRepository(mode),
+                    null, quizId, getUserId(request));
+        return mode.equalsIgnoreCase("school")
+                ? AdminReportController.getStudentAnswerSheet(schoolQuizRepository, null, quizId, getUserId(request))
+                : AdminReportController.getStudentAnswerSheet(selectDB(mode), null, quizId, getUserId(request));
     }
 
     @PostMapping(path = "buy")
@@ -481,7 +485,7 @@ public class StudentQuizAPIRoutes extends Router {
                 user.getObjectId("_id"),
                 jsonObject.has("packageId") ?
                         new ObjectId(jsonObject.getString("packageId")) : null,
-                jsonObject.getJSONArray("ids"), null,
+                jsonObject.getJSONArray("ids"),
                 ((Number) user.get("money")).doubleValue(),
                 user.getString("phone"),
                 user.getString("mail"),
@@ -557,33 +561,31 @@ public class StudentQuizAPIRoutes extends Router {
 
     @PostMapping(path = "groupBuy")
     @ResponseBody
-    public String groupBuy(HttpServletRequest request,
-                           @RequestBody @StrongJSONConstraint(
-                                   params = {"ids", "studentIds"},
-                                   paramsType = {JSONArray.class, JSONArray.class},
-                                   optionals = {"packageId", "code"},
-                                   optionalsType = {ObjectId.class, String.class}
-                           )
-                           @NotBlank String jsonStr
-    ) throws UnAuthException, NotActivateAccountException, NotAccessException {
+    public String groupBuy(
+            HttpServletRequest request,
+            @RequestBody @StrongJSONConstraint(
+                    params = {"ids", "studentIds"},
+                    paramsType = {JSONArray.class, JSONArray.class},
+                    optionals = {"packageId", "code", "expectedPreview"},
+                    optionalsType = {ObjectId.class, String.class, JSONObject.class}
+            ) @NotBlank String jsonStr
+    ) throws UnAuthException, NotActivateAccountException {
+        return GroupQuizPurchaseController.buy(getUser(request), convertPersian(new JSONObject(jsonStr)));
+    }
 
-        Document user = getSchoolUser(request);
-        JSONObject jsonObject = convertPersian(
-                new JSONObject(jsonStr)
-        );
-
-        return StudentQuizController.buy(
-                user.getObjectId("_id"),
-                jsonObject.has("packageId") ?
-                        new ObjectId(jsonObject.getString("packageId")) : null,
-                jsonObject.getJSONArray("ids"),
-                jsonObject.getJSONArray("studentIds"),
-                ((Number) user.get("money")).doubleValue(),
-                user.getString("phone"),
-                user.getString("mail"),
-                user.getString("first_name") + " " + user.getString("last_name"),
-                jsonObject.has("code") ?
-                        jsonObject.getString("code") : null
+    @PostMapping(path = "groupBuy/preview")
+    public String previewGroupPurchase(
+            HttpServletRequest request,
+            @RequestBody @StrongJSONConstraint(
+                    params = {"ids", "studentIds"},
+                    paramsType = {JSONArray.class, JSONArray.class},
+                    optionals = {"packageId", "code"},
+                    optionalsType = {ObjectId.class, String.class}
+            ) @NotBlank String jsonStr
+    ) throws UnAuthException, NotActivateAccountException {
+        return GroupQuizPurchaseController.previewGroupPurchase(
+                getUser(request),
+                convertPersian(new JSONObject(jsonStr))
         );
     }
 
@@ -611,15 +613,17 @@ public class StudentQuizAPIRoutes extends Router {
                                @PathVariable @ObjectIdConstraint ObjectId quizId,
                                @RequestBody @StrongJSONConstraint(
                                        params = {}, paramsType = {},
-                                       optionals = {"answers"}, optionalsType = {JSONArray.class}
+                                       optionals = {"answers", "baseRevision", "requestId"}, optionalsType = {JSONArray.class, Number.class, String.class}
                                ) @NotBlank String jsonStr
     ) throws UnAuthException {
 
         JSONObject jsonObject = jsonStr == null || jsonStr.isEmpty() ?
                 new JSONObject() : new JSONObject(jsonStr);
 
-        if(!jsonObject.has("answers") || jsonObject.getJSONArray("answers").length() == 0)
-            return JSON_OK;
+        if (!jsonObject.has("answers") || jsonObject.getJSONArray("answers").isEmpty()) {
+            getUserId(request);
+            return generateErr("هیچ پاسخی ارسال نشده است.", new PairValue("code", "EMPTY_ANSWERS"));
+        }
 
         if (mode.equalsIgnoreCase(AllKindQuiz.CUSTOM.getName()))
             return StudentQuizController.storeCustomAnswers(
@@ -633,14 +637,10 @@ public class StudentQuizAPIRoutes extends Router {
                     jsonObject.getJSONArray("answers")
             );
 
-        return StudentQuizController.storeAnswers(
-                mode.equalsIgnoreCase(GeneralKindQuiz.IRYSC.getName()) ?
-                        iryscQuizRepository :
-                        mode.equalsIgnoreCase(AllKindQuiz.OPEN.getName()) ?
-                                openQuizRepository : schoolQuizRepository,
-                quizId, getUserId(request),
-                jsonObject.getJSONArray("answers")
-        );
+        if (separatedExam(mode))
+            return ExamAttemptController.storeAnswers(examRepository(mode),
+                    quizId, getUserId(request), jsonObject.getJSONArray("answers"), jsonObject);
+        return StudentQuizController.storeAnswers(schoolQuizRepository, quizId, getUserId(request), jsonObject.getJSONArray("answers"), jsonObject);
     }
 
 
@@ -668,19 +668,20 @@ public class StudentQuizAPIRoutes extends Router {
                                 @PathVariable @EnumValidator(enumClazz = AllKindQuiz.class) String mode,
                                 @PathVariable @ObjectIdConstraint ObjectId quizId,
                                 @PathVariable @ObjectIdConstraint ObjectId questionId,
-                                @RequestBody MultipartFile file
+                                @RequestParam("file") MultipartFile file,
+                                @RequestParam(required = false) Long baseRevision,
+                                @RequestParam(required = false) String requestId
     ) throws UnAuthException {
-        if (!mode.equalsIgnoreCase(AllKindQuiz.IRYSC.getName()) &&
+        if (!separatedExam(mode) &&
                 !mode.equalsIgnoreCase(AllKindQuiz.SCHOOL.getName())
         )
             return JSON_NOT_VALID_PARAMS;
 
-        return StudentQuizController.uploadAnswers(
-                mode.equalsIgnoreCase(GeneralKindQuiz.IRYSC.getName()) ?
-                        iryscQuizRepository : schoolQuizRepository,
-                quizId, questionId,
-                getUserId(request), file
-        );
+        JSONObject submission = new JSONObject().put("baseRevision", baseRevision).put("requestId", requestId);
+        if (separatedExam(mode))
+            return ExamAttemptController.uploadAnswers(examRepository(mode),
+                    quizId, questionId, getUserId(request), file, submission);
+        return StudentQuizController.uploadAnswers(schoolQuizRepository, quizId, questionId, getUserId(request), file, submission);
     }
 
 
@@ -692,7 +693,7 @@ public class StudentQuizAPIRoutes extends Router {
                                             paramsType = {JSONArray.class, String.class}
                                     )
                                     @NotBlank String jsonStr
-    ) throws UnAuthException, NotActivateAccountException {
+    ) throws UnAuthException {
 
         JSONObject jsonObject = new JSONObject(jsonStr);
 

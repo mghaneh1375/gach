@@ -61,7 +61,7 @@ public class SecurityConfig extends WebSecurityConfigurerAdapter {
                 // EDITOR OR CONTENT ROLES SERVICES
                 .antMatchers(
                         "/admin/config/author/getAuthorsKeyVals",
-                        "/admin/quiz/**", "/admin/video/**"
+                        "/admin/quiz/**", "/admin/video/**", "/admin/psychology/**"
                 ).hasAnyAuthority(
                         Role.ROLE_ADMIN.getAuthority(),
                         Role.ROLE_SUPER_ADMIN.getAuthority(),

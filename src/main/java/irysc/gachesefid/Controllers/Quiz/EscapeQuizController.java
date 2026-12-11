@@ -1,5 +1,11 @@
 package irysc.gachesefid.Controllers.Quiz;
 
+import static irysc.gachesefid.Controllers.Config.GiftController.*;
+import static irysc.gachesefid.Controllers.Quiz.Utility.hasAccess;
+import static irysc.gachesefid.Main.GachesefidApplication.*;
+import static irysc.gachesefid.Utility.StaticValues.*;
+import static irysc.gachesefid.Utility.Utility.*;
+
 import com.google.common.base.CaseFormat;
 import irysc.gachesefid.Controllers.Question.Utilities;
 import irysc.gachesefid.DB.*;
@@ -7,35 +13,28 @@ import irysc.gachesefid.Exception.InvalidFieldsException;
 import irysc.gachesefid.Kavenegar.utils.PairValue;
 import irysc.gachesefid.Models.AllKindQuiz;
 import irysc.gachesefid.Models.GiftType;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.stream.Collectors;
 import org.bson.Document;
 import org.bson.types.ObjectId;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.stream.Collectors;
-
-import static irysc.gachesefid.Controllers.Config.GiftController.*;
-import static irysc.gachesefid.Controllers.Quiz.Utility.hasAccess;
-import static irysc.gachesefid.Main.GachesefidApplication.*;
-import static irysc.gachesefid.Utility.StaticValues.*;
-import static irysc.gachesefid.Utility.Utility.*;
-
 public class EscapeQuizController extends QuizAbstract {
 
-    private final static String[] mandatoryFields = {
+    private static final String[] mandatoryFields = {
             "startRegistry", "start", "price", "title",
             "end", "priority", "endRegistry",
-            "capacity", "topStudentsCount", "maxTry", "shouldComplete"
+            "capacity", "topStudentsCount", "maxTry", "shouldComplete",
     };
 
-    private final static String[] forbiddenFields = {
+    private static final String[] forbiddenFields = {
             "paperTheme", "database", "isRegistrable", "isUploadable",
             "kind", "payByStudent", "launchMode", "permute", "duration",
             "minusMark", "backEn", "showResultsAfterCorrection",
             "showResultsAfterCorrectionNotLoginUsers",
-            "isQRNeeded", "maxTeams", "perTeam"
+            "isQRNeeded", "maxTeams", "perTeam",
     };
 
     public static String create(ObjectId userId, JSONObject jsonObject) {
@@ -125,7 +124,7 @@ public class EscapeQuizController extends QuizAbstract {
         jsonObject.put("questions", questionsJSONArr);
         jsonObject.put("quizInfo", quizJSON);
 
-        return generateSuccessMsg("data", jsonObject);
+        return generateSuccessMsg(jsonObject);
 
     }
 
@@ -342,7 +341,7 @@ public class EscapeQuizController extends QuizAbstract {
                     questionsList, true, true, true
             );
 
-            return generateSuccessMsg("data", jsonArray);
+            return generateSuccessMsg(jsonArray);
         } catch (InvalidFieldsException x) {
             return generateErr(
                     x.getMessage()
@@ -452,7 +451,7 @@ public class EscapeQuizController extends QuizAbstract {
                 jsonArray.put(convertGiftDocToJSON(gift));
         }
 
-        return generateSuccessMsg("data", jsonArray);
+        return generateSuccessMsg(jsonArray);
     }
 
     public static String removeGift(ObjectId quizId, int rank) {
@@ -539,7 +538,7 @@ public class EscapeQuizController extends QuizAbstract {
         quiz.put("gifts", gifts);
 
         escapeQuizRepository.replaceOne(quizId, quiz);
-        return generateSuccessMsg("data", convertGiftDocToJSON(newDoc));
+        return generateSuccessMsg(convertGiftDocToJSON(newDoc));
     }
 
     private static JSONObject convertGiftDocToJSON(Document doc) {
@@ -641,7 +640,7 @@ public class EscapeQuizController extends QuizAbstract {
                     });
         }
 
-        return generateSuccessMsg("data", jsonArray);
+        return generateSuccessMsg(jsonArray);
     }
 
     static class Rank {

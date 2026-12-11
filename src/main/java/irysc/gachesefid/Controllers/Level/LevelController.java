@@ -1,14 +1,5 @@
 package irysc.gachesefid.Controllers.Level;
 
-import com.mongodb.BasicDBObject;
-import org.bson.Document;
-import org.bson.types.ObjectId;
-import org.json.JSONArray;
-import org.json.JSONObject;
-
-import java.util.ArrayList;
-import java.util.List;
-
 import static com.mongodb.client.model.Filters.*;
 import static irysc.gachesefid.Controllers.Level.Utility.returnFirstLevel;
 import static irysc.gachesefid.Main.GachesefidApplication.*;
@@ -16,6 +7,14 @@ import static irysc.gachesefid.Utility.StaticValues.JSON_NOT_VALID_ID;
 import static irysc.gachesefid.Utility.StaticValues.JSON_OK;
 import static irysc.gachesefid.Utility.Utility.createNotifAndSendSMS;
 import static irysc.gachesefid.Utility.Utility.generateSuccessMsg;
+
+import com.mongodb.BasicDBObject;
+import java.util.ArrayList;
+import java.util.List;
+import org.bson.Document;
+import org.bson.types.ObjectId;
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 public class LevelController {
 
@@ -27,14 +26,14 @@ public class LevelController {
                 .append("max_point", jsonObject.getInt("maxPoint"))
                 .append("coin", jsonObject.getNumber("coin").doubleValue());
         levelRepository.insertOne(newDoc);
-        return generateSuccessMsg("data", Utility.convertToJSON(newDoc));
+        return generateSuccessMsg(Utility.convertToJSON(newDoc));
     }
 
     public static String getAll() {
         List<Document> levels = levelRepository.find(null, null);
         JSONArray jsonArray = new JSONArray();
         levels.forEach(level -> jsonArray.put(Utility.convertToJSON(level)));
-        return generateSuccessMsg("data", jsonArray);
+        return generateSuccessMsg(jsonArray);
     }
 
     public static String update(ObjectId levelId, JSONObject jsonObject) {
@@ -47,7 +46,7 @@ public class LevelController {
         level.put("name", jsonObject.getString("name"));
         level.put("coin", jsonObject.getNumber("coin").doubleValue());
         levelRepository.replaceOneWithoutClearCache(levelId, level);
-        return generateSuccessMsg("data", Utility.convertToJSON(level));
+        return generateSuccessMsg(Utility.convertToJSON(level));
     }
 
     public static String remove(ObjectId levelId) {
@@ -67,8 +66,8 @@ public class LevelController {
             return returnFirstLevel();
 
         Document currLevel = levels.get(levels.size() - 1);
-        return generateSuccessMsg("data",
-                new JSONObject()
+        return generateSuccessMsg(
+            new JSONObject()
                         .put("name", currLevel.getString("name"))
                         .put("point", userLevel.getInteger("point"))
                         .put("minPoint", currLevel.getInteger("min_point"))
@@ -76,8 +75,7 @@ public class LevelController {
         );
     }
 
-    synchronized
-    public static void checkForUpgrade(ObjectId userId, int point) {
+    public static synchronized void checkForUpgrade(ObjectId userId, int point) {
 
         BasicDBObject updateQuery = null;
         boolean isNew = false;

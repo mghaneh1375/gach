@@ -1,12 +1,12 @@
 package irysc.gachesefid.Controllers.Level;
 
-import com.mongodb.BasicDBObject;
-import org.bson.Document;
-import org.json.JSONObject;
-
 import static com.mongodb.client.model.Filters.eq;
 import static irysc.gachesefid.Main.GachesefidApplication.levelRepository;
 import static irysc.gachesefid.Utility.Utility.generateSuccessMsg;
+
+import com.mongodb.BasicDBObject;
+import org.bson.Document;
+import org.json.JSONObject;
 
 public class Utility {
     public static JSONObject convertToJSON(Document level) {
@@ -24,10 +24,10 @@ public class Utility {
                         .append("max_point", 1)
         );
         if(level == null)
-            return generateSuccessMsg("data", null);
+            return generateSuccessMsg(null);
 
-        return generateSuccessMsg("data",
-                new JSONObject()
+        return generateSuccessMsg(
+            new JSONObject()
                         .put("name", level.getString("name"))
                         .put("point", 0)
                         .put("minPoint", level.getInteger("min_point"))

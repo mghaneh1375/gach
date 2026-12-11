@@ -1,24 +1,23 @@
 package irysc.gachesefid.Controllers.Teaching;
 
-import com.mongodb.client.model.Sorts;
-import irysc.gachesefid.Models.TeachReportTagMode;
-import irysc.gachesefid.Utility.Utility;
-import irysc.gachesefid.Validator.EnumValidatorImp;
-import org.bson.Document;
-import org.bson.conversions.Bson;
-import org.bson.types.ObjectId;
-import org.json.JSONArray;
-import org.json.JSONObject;
-
-import java.util.ArrayList;
-import java.util.List;
-
 import static com.mongodb.client.model.Filters.*;
 import static com.mongodb.client.model.Updates.set;
 import static irysc.gachesefid.Main.GachesefidApplication.teachReportRepository;
 import static irysc.gachesefid.Main.GachesefidApplication.teachTagReportRepository;
 import static irysc.gachesefid.Utility.StaticValues.*;
 import static irysc.gachesefid.Utility.Utility.generateErr;
+
+import com.mongodb.client.model.Sorts;
+import irysc.gachesefid.Models.TeachReportTagMode;
+import irysc.gachesefid.Utility.Utility;
+import irysc.gachesefid.Validator.EnumValidatorImp;
+import java.util.ArrayList;
+import java.util.List;
+import org.bson.Document;
+import org.bson.conversions.Bson;
+import org.bson.types.ObjectId;
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 public class TeachTagReportController {
 
@@ -146,6 +145,6 @@ public class TeachTagReportController {
             jsonArray.put(jsonObject);
         }
 
-        return Utility.generateSuccessMsg("data", jsonArray);
+        return Utility.generateSuccessMsg(jsonArray);
     }
 }

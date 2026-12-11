@@ -1,21 +1,5 @@
 package irysc.gachesefid.Controllers.Quiz;
 
-import irysc.gachesefid.Controllers.Question.Utilities;
-import irysc.gachesefid.DB.*;
-import irysc.gachesefid.Exception.InvalidFieldsException;
-import irysc.gachesefid.Kavenegar.utils.PairValue;
-import irysc.gachesefid.Models.AllKindQuiz;
-import irysc.gachesefid.Models.QuestionType;
-import org.bson.Document;
-import org.bson.types.Binary;
-import org.bson.types.ObjectId;
-import org.json.JSONArray;
-import org.json.JSONObject;
-
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.List;
-
 import static irysc.gachesefid.Controllers.Quiz.AdminReportController.createQuizQuestionsList;
 import static irysc.gachesefid.Controllers.Quiz.QuizAbstract.QuestionStat.getStdMarkInMultiSentenceQuestion;
 import static irysc.gachesefid.Controllers.Quiz.QuizController.convertStudentDocToJSON;
@@ -24,20 +8,34 @@ import static irysc.gachesefid.Main.GachesefidApplication.*;
 import static irysc.gachesefid.Utility.StaticValues.*;
 import static irysc.gachesefid.Utility.Utility.*;
 
+import irysc.gachesefid.Controllers.Question.Utilities;
+import irysc.gachesefid.DB.*;
+import irysc.gachesefid.Exception.InvalidFieldsException;
+import irysc.gachesefid.Kavenegar.utils.PairValue;
+import irysc.gachesefid.Models.AllKindQuiz;
+import irysc.gachesefid.Models.QuestionType;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import org.bson.Document;
+import org.bson.types.Binary;
+import org.bson.types.ObjectId;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
 public class OnlineStandingController extends QuizAbstract {
 
-    private final static String[] mandatoryFields = {
+    private static final String[] mandatoryFields = {
             "startRegistry", "start", "price", "title",
-            "end", "priority", "perTeam", "maxTeams", "endRegistry"
+            "end", "priority", "perTeam", "maxTeams", "endRegistry",
     };
 
-    private final static String[] forbiddenFields = {
+    private static final String[] forbiddenFields = {
             "paperTheme", "database", "isRegistrable", "isUploadable",
             "kind", "payByStudent", "launchMode", "duration", "permute",
             "minusMark", "backEn", "capacity", "showResultsAfterCorrection",
             "showResultsAfterCorrectionNotLoginUsers",
-            "isQRNeeded", "maxTry", "shouldComplete"
-
+            "isQRNeeded", "maxTry", "shouldComplete",
     };
 
     public static String create(ObjectId userId, JSONObject jsonObject) {
@@ -465,7 +463,7 @@ public class OnlineStandingController extends QuizAbstract {
         jsonObject.put("questions", questionsJSONArr);
         jsonObject.put("quizInfo", quizJSON);
 
-        return generateSuccessMsg("data", jsonObject);
+        return generateSuccessMsg(jsonObject);
 
     }
 
@@ -532,7 +530,8 @@ public class OnlineStandingController extends QuizAbstract {
         teams.sort(Comparator.comparing(jsonObject -> jsonObject.getInt("point"), Comparator.reverseOrder()));
         long curr = System.currentTimeMillis();
 
-        return generateSuccessMsg("data", new JSONObject()
+        return generateSuccessMsg(
+            new JSONObject()
                 .put("ranking", teams)
                 .put("now", curr)
                 .put("reminder", (quiz.getLong("end") - curr) / 1000)
@@ -636,7 +635,7 @@ public class OnlineStandingController extends QuizAbstract {
         teams.sort(Comparator.comparing(jsonObject -> jsonObject.getInt("point"), Comparator.reverseOrder()));
         output.put("teams", teams);
 
-        return generateSuccessMsg("data", output);
+        return generateSuccessMsg(output);
     }
 
     private static double doCorrect(double qMark, String type, Object studentAnswer,
@@ -1012,7 +1011,6 @@ public class OnlineStandingController extends QuizAbstract {
                     for (String attach : quiz.getList("attaches", String.class))
                         attaches.put(STATICS_SERVER + OnlineStandQuizRepository.FOLDER + "/" + attach);
                 }
-                ;
 
                 jsonObject.put("descBefore", quiz.getOrDefault("desc", ""));
                 jsonObject.put("descAfter", quiz.getOrDefault("desc_after", ""));

@@ -1,18 +1,18 @@
 package irysc.gachesefid.Controllers;
 
+import static com.mongodb.client.model.Filters.*;
+import static irysc.gachesefid.Main.GachesefidApplication.*;
+import static irysc.gachesefid.Utility.Utility.generateSuccessMsg;
+
 import irysc.gachesefid.DB.Common;
 import irysc.gachesefid.Utility.StaticValues;
 import org.bson.conversions.Bson;
 import org.json.JSONObject;
 
-import static com.mongodb.client.model.Filters.*;
-import static irysc.gachesefid.Main.GachesefidApplication.*;
-import static irysc.gachesefid.Utility.Utility.generateSuccessMsg;
-
 public class AdminStatsController {
 
     public static String dashboard() {
-        return generateSuccessMsg("data", "");
+        return generateSuccessMsg("");
     }
 
     public static String stats() {
@@ -53,7 +53,7 @@ public class AdminStatsController {
                 ), "advisorRequest", data, false
         );
 
-        return generateSuccessMsg("data", data);
+        return generateSuccessMsg(data);
     }
 
     private static void fillStat(Common db, Bson filter, String title, JSONObject jsonObject, boolean isNeedLastMonth) {

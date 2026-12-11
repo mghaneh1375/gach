@@ -1,21 +1,20 @@
 package irysc.gachesefid.Controllers.Content;
 
-import com.mongodb.BasicDBObject;
-import irysc.gachesefid.Utility.Utility;
-import org.bson.Document;
-import org.bson.types.ObjectId;
-import org.json.JSONArray;
-import org.json.JSONObject;
-
-import java.util.ArrayList;
-import java.util.List;
-
 import static com.mongodb.client.model.Filters.exists;
 import static irysc.gachesefid.Main.GachesefidApplication.contentRepository;
 import static irysc.gachesefid.Main.GachesefidApplication.userRepository;
 import static irysc.gachesefid.Utility.StaticValues.JSON_NOT_VALID_ID;
 import static irysc.gachesefid.Utility.StaticValues.JUST_TITLE;
 import static irysc.gachesefid.Utility.Utility.*;
+
+import com.mongodb.BasicDBObject;
+import irysc.gachesefid.Utility.Utility;
+import java.util.ArrayList;
+import java.util.List;
+import org.bson.Document;
+import org.bson.types.ObjectId;
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 public class AdminContentController {
 
@@ -32,7 +31,7 @@ public class AdminContentController {
             );
         }
 
-        return generateSuccessMsg("data", jsonArray);
+        return generateSuccessMsg(jsonArray);
     }
 
     private static JSONObject convertStudentDocToJSON(
@@ -69,7 +68,7 @@ public class AdminContentController {
             jsonArray.put(convertStudentDocToJSON(student, user));
         }
 
-        return irysc.gachesefid.Utility.Utility.generateSuccessMsg("data", jsonArray);
+        return generateSuccessMsg(jsonArray);
     }
 
     public static String forceRegistry(ObjectId id, JSONArray jsonArray, int paid) {
@@ -85,7 +84,7 @@ public class AdminContentController {
 
             String NID = jsonArray.getString(i);
 
-            if (!irysc.gachesefid.Utility.Utility.validationNationalCode(NID)) {
+            if (!validationNationalCode(NID)) {
                 excepts.put(i + 1);
                 continue;
             }
@@ -100,7 +99,7 @@ public class AdminContentController {
                 addedItems.put(convertStudentDocToJSON(tmp, student));
         }
 
-        return irysc.gachesefid.Utility.Utility.returnAddResponse(excepts, addedItems);
+        return returnAddResponse(excepts, addedItems);
 
     }
 
@@ -172,6 +171,6 @@ public class AdminContentController {
             data.put(jsonObject);
         }
 
-        return generateSuccessMsg("data", data);
+        return generateSuccessMsg(data);
     }
 }

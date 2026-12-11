@@ -39,7 +39,7 @@
 //            int eyes, int choices
 //    ) {
 //
-//        Document doc = iryscQuizRepository.findById(quizId);
+//        Document doc = iryscQuizRepository.metadataDocument(eq("_id", quizId));
 //
 //        List<Document> students = doc.getList("students", Document.class);
 //        Document student = irysc.gachesefid.Utility.Utility.searchInDocumentsKeyVal(

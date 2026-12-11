@@ -1,5 +1,11 @@
 package irysc.gachesefid.Controllers;
 
+import static com.mongodb.client.model.Filters.*;
+import static com.mongodb.client.model.Updates.set;
+import static irysc.gachesefid.Main.GachesefidApplication.*;
+import static irysc.gachesefid.Utility.StaticValues.*;
+import static irysc.gachesefid.Utility.Utility.*;
+
 import com.mongodb.BasicDBObject;
 import com.mongodb.client.model.UpdateOptions;
 import irysc.gachesefid.DB.Common;
@@ -7,6 +13,11 @@ import irysc.gachesefid.Kavenegar.utils.PairValue;
 import irysc.gachesefid.Utility.Excel;
 import irysc.gachesefid.Utility.FileUtils;
 import irysc.gachesefid.Utility.Utility;
+import java.io.ByteArrayInputStream;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.regex.Pattern;
 import org.apache.poi.ss.usermodel.Row;
 import org.bson.Document;
 import org.bson.conversions.Bson;
@@ -14,18 +25,6 @@ import org.bson.types.ObjectId;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import org.springframework.web.multipart.MultipartFile;
-
-import java.io.ByteArrayInputStream;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
-import java.util.regex.Pattern;
-
-import static com.mongodb.client.model.Filters.*;
-import static com.mongodb.client.model.Updates.set;
-import static irysc.gachesefid.Main.GachesefidApplication.*;
-import static irysc.gachesefid.Utility.StaticValues.*;
-import static irysc.gachesefid.Utility.Utility.*;
 
 public class ContentController {
 
@@ -121,17 +120,17 @@ public class ContentController {
                                 !row.getCell(5).getStringCellValue().isEmpty() ?
                                 row.getCell(5).getStringCellValue() : "")
                         .append("easy_price", row.getCell(6) != null ?
-                                (int) (row.getCell(6).getNumericCellValue()) : 0)
+                                (int) row.getCell(6).getNumericCellValue() : 0)
                         .append("mid_price", row.getCell(7) != null ?
-                                (int) (row.getCell(7).getNumericCellValue()) : 0)
+                                (int) row.getCell(7).getNumericCellValue() : 0)
                         .append("hard_price", row.getCell(8) != null ?
-                                (int) (row.getCell(8).getNumericCellValue()) : 0)
+                                (int) row.getCell(8).getNumericCellValue() : 0)
                         .append("school_easy_price", row.getCell(9) != null ?
-                                (int) (row.getCell(9).getNumericCellValue()) : 0)
+                                (int) row.getCell(9).getNumericCellValue() : 0)
                         .append("school_mid_price", row.getCell(10) != null ?
-                                (int) (row.getCell(10).getNumericCellValue()) : 0)
+                                (int) row.getCell(10).getNumericCellValue() : 0)
                         .append("school_hard_price", row.getCell(11) != null ?
-                                (int) (row.getCell(11).getNumericCellValue()) : 0);
+                                (int) row.getCell(11).getNumericCellValue() : 0);
 
                 subjectRepository.updateOne(
                         and(
@@ -702,7 +701,7 @@ public class ContentController {
                     jsonArray, null, null, filters
             );
 
-            return generateSuccessMsg("data", jsonArray);
+            return generateSuccessMsg(jsonArray);
         }
 
         if (lessonId != null)
@@ -731,7 +730,7 @@ public class ContentController {
             }
         }
 
-        return generateSuccessMsg("data", jsonArray);
+        return generateSuccessMsg(jsonArray);
     }
 
     public static String getLessons(Common db) {
@@ -760,7 +759,7 @@ public class ContentController {
             }
         }
 
-        return generateSuccessMsg("data", lessonsJSON);
+        return generateSuccessMsg(lessonsJSON);
     }
 
 
@@ -785,7 +784,7 @@ public class ContentController {
 
         }
 
-        return generateSuccessMsg("data", lessonsJSON);
+        return generateSuccessMsg(lessonsJSON);
     }
 
     public static String gradeLessonsInGradesAndBranches() {
@@ -838,7 +837,7 @@ public class ContentController {
             jsonArray.put(gradeJSON);
         }
 
-        return generateSuccessMsg("data", jsonArray);
+        return generateSuccessMsg(jsonArray);
     }
 
     public static String gradeLessons() {
@@ -866,7 +865,7 @@ public class ContentController {
             jsonArray.put(gradeJSON);
         }
 
-        return generateSuccessMsg("data", jsonArray);
+        return generateSuccessMsg(jsonArray);
     }
 
     private static void getSubjects(JSONArray jsonArray,
@@ -885,8 +884,8 @@ public class ContentController {
 
         for (Document subject : subjects) {
 
-            Document grade = ((Document) subject.get("grade"));
-            Document lesson = ((Document) subject.get("lesson"));
+            Document grade = (Document) subject.get("grade");
+            Document lesson = (Document) subject.get("lesson");
 
             jsonArray.put(new JSONObject().put("id", subject.getObjectId("_id").toString())
                     .put("name", subject.getString("name"))
@@ -1051,7 +1050,7 @@ public class ContentController {
             );
         }
 
-        return generateSuccessMsg("data", jsonArray);
+        return generateSuccessMsg(jsonArray);
     }
 
     public static String getGradesOrBranches(Common db, boolean isLessonsNeeded) {
@@ -1082,7 +1081,7 @@ public class ContentController {
             jsonArray.put(jsonObject);
         }
 
-        return generateSuccessMsg("data", jsonArray);
+        return generateSuccessMsg(jsonArray);
     }
 
     public static String search(String key) {
@@ -1131,7 +1130,7 @@ public class ContentController {
             );
         }
 
-        return generateSuccessMsg("data", output);
+        return generateSuccessMsg(output);
     }
 
     public static String refreshSubjectQNo() {
@@ -1180,7 +1179,7 @@ public class ContentController {
 
         }
 
-        return generateSuccessMsg("data", jsonArray);
+        return generateSuccessMsg(jsonArray);
     }
 
     public static ByteArrayInputStream getSubjectCodesExcel() {

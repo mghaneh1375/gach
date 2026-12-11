@@ -1,5 +1,12 @@
 package irysc.gachesefid.Controllers;
 
+import static com.mongodb.client.model.Filters.*;
+import static com.mongodb.client.model.Updates.set;
+import static irysc.gachesefid.Main.GachesefidApplication.*;
+import static irysc.gachesefid.Service.UserService.getEncPassStatic;
+import static irysc.gachesefid.Utility.StaticValues.*;
+import static irysc.gachesefid.Utility.Utility.*;
+
 import com.mongodb.BasicDBObject;
 import com.mongodb.client.model.Sorts;
 import com.mongodb.client.model.UpdateOneModel;
@@ -13,6 +20,10 @@ import irysc.gachesefid.Utility.FileUtils;
 import irysc.gachesefid.Utility.Utility;
 import irysc.gachesefid.Validator.EnumValidatorImp;
 import irysc.gachesefid.Validator.PhoneValidator;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.regex.Pattern;
 import org.apache.poi.ss.usermodel.Row;
 import org.bson.Document;
 import org.bson.conversions.Bson;
@@ -21,21 +32,9 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
-import java.util.regex.Pattern;
-
-import static com.mongodb.client.model.Filters.*;
-import static com.mongodb.client.model.Updates.set;
-import static irysc.gachesefid.Main.GachesefidApplication.*;
-import static irysc.gachesefid.Service.UserService.getEncPassStatic;
-import static irysc.gachesefid.Utility.StaticValues.*;
-import static irysc.gachesefid.Utility.Utility.*;
-
 public class ManageUserController {
 
-    private final static int PAGE_SIZE = 10;
+    private static final int PAGE_SIZE = 10;
 
     // todo: review teacher scenario access
     public static String fetchUser(Document user, String unique, boolean isAdmin) {
@@ -174,8 +173,7 @@ public class ManageUserController {
                         .put("coin", user.get("coin"))
                         .put("money", user.get("money"))
                         .put("createdAt", getSolarDate(user.getLong("created_at")))
-                        .put("sex", user.containsKey("sex") ?
-                                user.getString("sex").equalsIgnoreCase("male") ? "آقا" : "خانم" :
+                        .put("sex", user.containsKey("sex") ? (user.getString("sex").equalsIgnoreCase("male") ? "آقا" : "خانم") :
                                 ""
                         )
                         .put("status", user.getString("status"))
@@ -232,7 +230,7 @@ public class ManageUserController {
             }
         }
 
-        return generateSuccessMsg("data", new JSONObject()
+        return generateSuccessMsg(new JSONObject()
                 .put("users", jsonArray)
                 .put("totalCount", count)
         );
@@ -468,8 +466,8 @@ public class ManageUserController {
                 eq("phone", phone),
                 eq("NID", NID)
         ), new BasicDBObject("accesses", true));
-        return generateSuccessMsg("data",
-                new JSONObject()
+        return generateSuccessMsg(
+            new JSONObject()
                         .put("exist", u != null)
                         .put("isSchool", u != null && Authorization.isSchool(u.getList("accesses", String.class)))
         );
@@ -509,7 +507,7 @@ public class ManageUserController {
             jsonArray.put(convertSchoolToJSON(doc, form, agentId == null));
         }
 
-        return generateSuccessMsg("data", jsonArray);
+        return generateSuccessMsg(jsonArray);
     }
 //
 //    public static String getMySchoolInfo(ObjectId agentId) {
@@ -530,7 +528,7 @@ public class ManageUserController {
             data.put(Utility.fillJSONWithUser(itr));
         }
 
-        return generateSuccessMsg("data", data);
+        return generateSuccessMsg(data);
     }
 
     private static JSONObject convertSchoolToJSON(Document doc, Document form, boolean isAgentInfoNeeded) {

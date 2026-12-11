@@ -1,22 +1,21 @@
 package irysc.gachesefid.Controllers.QuestionReport;
 
-import com.mongodb.BasicDBObject;
-import com.mongodb.client.model.Sorts;
-import irysc.gachesefid.Kavenegar.utils.PairValue;
-import irysc.gachesefid.Utility.Utility;
-import org.bson.Document;
-import org.bson.types.ObjectId;
-import org.json.JSONArray;
-import org.json.JSONObject;
-
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.List;
-
 import static com.mongodb.client.model.Filters.*;
 import static irysc.gachesefid.Main.GachesefidApplication.*;
 import static irysc.gachesefid.Utility.StaticValues.*;
 import static irysc.gachesefid.Utility.Utility.*;
+
+import com.mongodb.BasicDBObject;
+import com.mongodb.client.model.Sorts;
+import irysc.gachesefid.Kavenegar.utils.PairValue;
+import irysc.gachesefid.Utility.Utility;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import org.bson.Document;
+import org.bson.types.ObjectId;
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 public class QuestionReportController {
 
@@ -50,7 +49,7 @@ public class QuestionReportController {
             );
         }
 
-        return generateSuccessMsg("data", data);
+        return generateSuccessMsg(data);
     }
 
     public static String getAllTags(boolean isAdmin) {
@@ -81,7 +80,7 @@ public class QuestionReportController {
                 );
         }
 
-        return Utility.generateSuccessMsg("data", jsonArray);
+        return Utility.generateSuccessMsg(jsonArray);
     }
 
     public static String create(JSONObject jsonObject) {

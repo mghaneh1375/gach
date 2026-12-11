@@ -1,6 +1,12 @@
 package irysc.gachesefid.Routes.API;
 
 
+import static com.mongodb.client.model.Filters.exists;
+import static irysc.gachesefid.Main.GachesefidApplication.*;
+import static irysc.gachesefid.Utility.StaticValues.JSON_OK;
+import static irysc.gachesefid.Utility.Utility.generateSuccessMsg;
+import static irysc.gachesefid.Utility.Utility.getToday;
+
 import com.mongodb.client.model.Sorts;
 import irysc.gachesefid.Controllers.AlertController;
 import irysc.gachesefid.Controllers.Certification.AdminCertification;
@@ -15,8 +21,8 @@ import irysc.gachesefid.Controllers.Question.QuestionController;
 import irysc.gachesefid.Controllers.Quiz.QuizController;
 import irysc.gachesefid.Controllers.UserController;
 import irysc.gachesefid.DB.VideoRepository;
-import irysc.gachesefid.Dto.dashboard.Student.DashboardStatsDto;
 import irysc.gachesefid.Dto.ResponseDto;
+import irysc.gachesefid.Dto.dashboard.Student.DashboardStatsDto;
 import irysc.gachesefid.Exception.InvalidFieldsException;
 import irysc.gachesefid.Exception.NotAccessException;
 import irysc.gachesefid.Exception.NotActivateAccountException;
@@ -32,6 +38,13 @@ import irysc.gachesefid.Utility.Utility;
 import irysc.gachesefid.Validator.EnumValidator;
 import irysc.gachesefid.Validator.ObjectIdConstraint;
 import irysc.gachesefid.Validator.StrongJSONConstraint;
+import java.io.ByteArrayInputStream;
+import java.util.List;
+import java.util.Map;
+import javax.servlet.http.HttpServletRequest;
+import javax.servlet.http.HttpServletResponse;
+import javax.validation.constraints.NotBlank;
+import javax.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
 import org.apache.commons.io.IOUtils;
 import org.bson.Document;
@@ -45,20 +58,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.ModelAndView;
-
-import javax.servlet.http.HttpServletRequest;
-import javax.servlet.http.HttpServletResponse;
-import javax.validation.constraints.NotBlank;
-import javax.validation.constraints.Size;
-import java.io.ByteArrayInputStream;
-import java.util.List;
-import java.util.Map;
-
-import static com.mongodb.client.model.Filters.exists;
-import static irysc.gachesefid.Main.GachesefidApplication.*;
-import static irysc.gachesefid.Utility.StaticValues.JSON_OK;
-import static irysc.gachesefid.Utility.Utility.generateSuccessMsg;
-import static irysc.gachesefid.Utility.Utility.getToday;
 
 
 @RestController
@@ -82,8 +81,11 @@ public class GeneralAPIRoutes extends Router {
         contentRepository.clearFromCache(contentId);
 
         Document content = contentRepository.findById(contentId);
-        if (content != null && content.get("slug") != null)
-            contentRepository.clearFromCache(content.get("slug"));
+        if (content != null) {
+            if (content.get("slug") != null)
+                contentRepository.clearFromCache(content.get("slug"));
+            teacherBioRepository.syncFromContent(content);
+        }
     }
 
     @PostMapping(value = "clearIndividualVideoCache/{videoId}")
@@ -225,7 +227,13 @@ public class GeneralAPIRoutes extends Router {
                     modelAndView.addObject("financeUrl", frontEndUrl + "financeHistory");
                     modelAndView.addObject("getRecpUrl", frontEndUrl + "invoice/" + transactionId);
 
-                    if (section.equalsIgnoreCase(OffCodeSections.GACH_EXAM.getName()) ||
+                    if (section.equalsIgnoreCase(OffCodeSections.RAVAN_EXAM.getName())) {
+                        modelAndView.addObject("forWhat", "آزمون روان‌شناسی");
+                        modelAndView.addObject("section", "quiz");
+                        modelAndView.addObject("myQuizzesUrl", frontEndUrl + "psychology");
+                    }
+                    if (
+                        section.equalsIgnoreCase(OffCodeSections.GACH_EXAM.getName()) ||
                             section.equalsIgnoreCase(OffCodeSections.BANK_EXAM.getName())
                     ) {
                         // todo: onlinestanding quiz and escape quiz
@@ -243,7 +251,7 @@ public class GeneralAPIRoutes extends Router {
                                 boolean hasAnyGachExam = false;
 
                                 for (ObjectId id : products) {
-                                    if (iryscQuizRepository.findById(id) != null) {
+                                    if (iryscQuizRepository.immutableMetadata(id) != null) {
                                         hasAnyGachExam = true;
                                         break;
                                     }
@@ -549,7 +557,7 @@ public class GeneralAPIRoutes extends Router {
         }
 
         if(rss == null)
-            return generateSuccessMsg("data", jsonArray);
+            return generateSuccessMsg(jsonArray);
 
         for(Document news : rss.getList("news", Document.class)) {
             jsonArray.put(new JSONObject()
@@ -563,7 +571,7 @@ public class GeneralAPIRoutes extends Router {
             );
         }
 
-        return generateSuccessMsg("data", jsonArray);
+        return generateSuccessMsg(jsonArray);
     }
 
     @GetMapping(value = "/myOffs")

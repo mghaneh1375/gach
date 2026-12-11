@@ -9,17 +9,20 @@ import irysc.gachesefid.Validator.ObjectIdConstraint;
 import irysc.gachesefid.Validator.StrongJSONConstraint;
 import org.bson.types.ObjectId;
 import org.json.JSONObject;
-import org.springframework.stereotype.Controller;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
 import javax.servlet.http.HttpServletRequest;
 import javax.validation.constraints.NotBlank;
+import lombok.RequiredArgsConstructor;
 
 @RestController
 @RequestMapping(path = "/comment/manage")
 @Validated
+@RequiredArgsConstructor
 public class CommentAPIRoutes extends Router {
+
+    private final CommentController commentController;
 
     @PostMapping(value = "write/{refId}/{section}")
     @ResponseBody
@@ -32,7 +35,7 @@ public class CommentAPIRoutes extends Router {
                     paramsType = {String.class}
             ) @NotBlank String jsonStr
     ) throws UnAuthException {
-        return CommentController.writeComment(
+        return commentController.writeComment(
                 getUserId(request), refId, section,
                 new JSONObject(jsonStr).getString("comment")
         );

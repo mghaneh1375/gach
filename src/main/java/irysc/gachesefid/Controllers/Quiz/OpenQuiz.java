@@ -1,5 +1,6 @@
 package irysc.gachesefid.Controllers.Quiz;
 
+import irysc.gachesefid.Service.Quiz.QuizEnrollmentService;
 import irysc.gachesefid.DB.IRYSCQuizRepository;
 import irysc.gachesefid.Models.AllKindQuiz;
 import org.bson.Document;
@@ -7,13 +8,10 @@ import org.bson.types.ObjectId;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-import java.util.ArrayList;
 import java.util.List;
 
 import static irysc.gachesefid.Main.GachesefidApplication.openQuizRepository;
-import static irysc.gachesefid.Utility.StaticValues.SERVER;
 import static irysc.gachesefid.Utility.StaticValues.STATICS_SERVER;
-import static irysc.gachesefid.Utility.Utility.sendMail;
 
 public class OpenQuiz extends QuizAbstract {
 
@@ -22,52 +20,7 @@ public class OpenQuiz extends QuizAbstract {
                                    String mail, List<ObjectId> quizIds, int paid,
                                    ObjectId transactionId, String stdName
     ) {
-        ArrayList<Document> added = new ArrayList<>();
-        List<Document> registrableQuizzes = new ArrayList<>();
-        int totalPrice = 0;
-        for (ObjectId quizId : quizIds) {
-            try {
-                Document quiz = openQuizRepository.findById(quizId);
-                if(quiz == null)
-                    continue;
-
-                List<Document> students = quiz.getList("students", Document.class);
-                if (irysc.gachesefid.Utility.Utility.searchInDocumentsKeyValIdx(
-                        students, "_id", studentId
-                ) != -1)
-                    continue;
-
-                registrableQuizzes.add(quiz);
-                totalPrice += quiz.getInteger("price");
-            } catch (Exception ignore) {}
-        }
-
-        double offPercent = totalPrice == 0 ? 1.0 : Math.max(((totalPrice - paid) * 1.0) / totalPrice, 0);
-        long curr = System.currentTimeMillis();
-        registrableQuizzes.forEach(quiz -> {
-            Document stdDoc = new Document("_id", studentId)
-                    .append("paid", (int) ((1.0 - offPercent) * quiz.getInteger("price")))
-                    .append("register_at", System.currentTimeMillis())
-                    .append("finish_at", null)
-                    .append("start_at", null)
-                    .append("answers", new byte[0]);
-
-            quiz.getList("students", Document.class).add(stdDoc);
-            added.add(stdDoc);
-            quiz.put("registered", (int) quiz.getOrDefault("registered", 0) + 1);
-
-            openQuizRepository.replaceOne(
-                    quiz.getObjectId("_id"), quiz
-            );
-
-            if(transactionId != null && mail != null) {
-                new Thread(() -> sendMail(mail, SERVER + "recp/" + transactionId, "successQuiz", stdName)).start();
-            }
-
-            //todo : send notif
-        });
-
-        return added;
+        return QuizEnrollmentService.registry(openQuizRepository, null, studentId, mail, quizIds, paid, transactionId, stdName);
     }
 
     @Override

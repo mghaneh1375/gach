@@ -1,5 +1,11 @@
 package irysc.gachesefid.Routes.API.Quiz;
 
+import static irysc.gachesefid.DB.ExamRepositories.examRepository;
+import static irysc.gachesefid.DB.ExamRepositories.separatedExam;
+
+import irysc.gachesefid.Controllers.Quiz.ExamPdfController;
+import irysc.gachesefid.Controllers.Quiz.ExamController;
+import irysc.gachesefid.Controllers.Quiz.ExamAnswerSheetController;
 import irysc.gachesefid.Controllers.CommonController;
 import irysc.gachesefid.Controllers.Quiz.*;
 import irysc.gachesefid.DB.Common;
@@ -48,22 +54,19 @@ import static irysc.gachesefid.Utility.Utility.generateErr;
 public class QuizAPIRoutes extends Router {
 
     private boolean isIRYSCQuiz(String mode) {
-        return mode.equalsIgnoreCase(GeneralKindQuiz.IRYSC.getName()) ||
+        return separatedExam(mode) ||
                 mode.equalsIgnoreCase(AllKindQuiz.ONLINESTANDING.getName()) ||
-                mode.equalsIgnoreCase(AllKindQuiz.OPEN.getName()) ||
                 mode.equalsIgnoreCase(AllKindQuiz.ESCAPE.getName()) ||
                 mode.equalsIgnoreCase(AllKindQuiz.CONTENT.getName());
     }
 
     private Common selectDB(String mode) {
-        return mode.equalsIgnoreCase(AllKindQuiz.OPEN.getName()) ?
-                openQuizRepository :
-                mode.equalsIgnoreCase(AllKindQuiz.ONLINESTANDING.getName()) ?
-                        onlineStandQuizRepository :
-                        mode.equalsIgnoreCase(AllKindQuiz.ESCAPE.getName()) ?
-                                escapeQuizRepository :
-                                mode.equalsIgnoreCase(AllKindQuiz.CONTENT.getName()) ?
-                                        contentQuizRepository : iryscQuizRepository;
+        return mode.equalsIgnoreCase(AllKindQuiz.ONLINESTANDING.getName()) ?
+                onlineStandQuizRepository :
+                mode.equalsIgnoreCase(AllKindQuiz.ESCAPE.getName()) ?
+                        escapeQuizRepository :
+                        mode.equalsIgnoreCase(AllKindQuiz.CONTENT.getName()) ?
+                                contentQuizRepository : schoolQuizRepository;
     }
 
     @PostMapping(value = "calQuestionsAgain/{quizId}")
@@ -104,9 +107,7 @@ public class QuizAPIRoutes extends Router {
                     }
             ) @NotBlank String jsonStr
     ) throws NotAccessException, UnAuthException, NotActivateAccountException {
-        if (!mode.equalsIgnoreCase(AllKindQuiz.OPEN.getName()) &&
-                !mode.equalsIgnoreCase(AllKindQuiz.IRYSC.getName())
-        )
+        if (!separatedExam(mode))
             return JSON_NOT_ACCESS;
 
         Document user = getAdminPrivilegeUser(request);
@@ -236,28 +237,42 @@ public class QuizAPIRoutes extends Router {
         UserTokenInfo userTokenInfo = getUserTokenInfo(request);
         boolean isAdmin = Authorization.isContent(userTokenInfo.getAccesses());
 
+        if (isAdmin) {
+            return ExamPdfController.setPDFQuizQuestions(
+                    iryscQuizRepository,
+                    quizId, qNo, file,
+                    null
+            );
+        }
         return QuizController.setPDFQuizQuestions(
-                isAdmin ? iryscQuizRepository : schoolQuizRepository,
+                schoolQuizRepository,
                 quizId, qNo, file,
-                isAdmin ? null : userTokenInfo.getId()
+                userTokenInfo.getId()
         );
     }
 
     @PutMapping(value = "setPDFQuizInfo/{quizId}")
     @ResponseBody
-    public String setPDFQuizInfo(HttpServletRequest request,
-                                 @PathVariable @ObjectIdConstraint ObjectId quizId,
-                                 @RequestBody @StrongJSONConstraint(
-                                         params = {"info"},
-                                         paramsType = {JSONArray.class}
-                                 ) @NotBlank String jsonStr
+    public String setPDFQuizInfo(
+            HttpServletRequest request,
+            @PathVariable @ObjectIdConstraint ObjectId quizId,
+            @RequestBody @StrongJSONConstraint(
+                    params = {"info"},
+                    paramsType = {JSONArray.class}
+            ) @NotBlank String jsonStr
     ) throws UnAuthException {
         UserTokenInfo userTokenInfo = getUserTokenInfo(request);
         boolean isAdmin = Authorization.isContent(userTokenInfo.getAccesses());
 
+        if (isAdmin) {
+            return ExamPdfController.setPDFQuizInfo(
+                    iryscQuizRepository,
+                    quizId, null, new JSONObject(jsonStr).getJSONArray("info")
+            );
+        }
         return QuizController.setPDFQuizInfo(
-                isAdmin ? iryscQuizRepository : schoolQuizRepository,
-                quizId, isAdmin ? null : userTokenInfo.getId(), new JSONObject(jsonStr).getJSONArray("info")
+                schoolQuizRepository,
+                quizId, userTokenInfo.getId(), new JSONObject(jsonStr).getJSONArray("info")
         );
     }
 
@@ -269,9 +284,15 @@ public class QuizAPIRoutes extends Router {
         UserTokenInfo userTokenInfo = getUserTokenInfo(request);
         boolean isAdmin = Authorization.isContent(userTokenInfo.getAccesses());
 
+        if (isAdmin) {
+            return ExamPdfController.getGradesAndBranches(
+                    iryscQuizRepository,
+                    quizId, null
+            );
+        }
         return QuizController.getGradesAndBranches(
-                isAdmin ? iryscQuizRepository : schoolQuizRepository,
-                quizId, isAdmin ? null : userTokenInfo.getId()
+                schoolQuizRepository,
+                quizId, userTokenInfo.getId()
         );
     }
 
@@ -283,24 +304,37 @@ public class QuizAPIRoutes extends Router {
         UserTokenInfo userTokenInfo = getUserTokenInfo(request);
         boolean isAdmin = Authorization.isContent(userTokenInfo.getAccesses());
 
+        if (isAdmin) {
+            return ExamPdfController.getPDFQuizInfo(
+                    iryscQuizRepository,
+                    quizId, null
+            );
+        }
         return QuizController.getPDFQuizInfo(
-                isAdmin ? iryscQuizRepository : schoolQuizRepository,
-                quizId, isAdmin ? null : userTokenInfo.getId()
+                schoolQuizRepository,
+                quizId, userTokenInfo.getId()
         );
     }
 
     @PutMapping(value = "setPDFQuizSubjectsAndChoicesCount/{quizId}")
     @ResponseBody
-    public String setPDFQuizSubjectsAndChoicesCount(HttpServletRequest request,
-                                                    @PathVariable @ObjectIdConstraint ObjectId quizId,
-                                                    @RequestBody MultipartFile file
+    public String setPDFQuizSubjectsAndChoicesCount(
+            HttpServletRequest request,
+            @PathVariable @ObjectIdConstraint ObjectId quizId,
+            @RequestBody MultipartFile file
     ) throws UnAuthException {
         UserTokenInfo userTokenInfo = getUserTokenInfo(request);
         boolean isAdmin = Authorization.isContent(userTokenInfo.getAccesses());
 
+        if (isAdmin) {
+            return ExamPdfController.setPDFQuizSubjectsAndChoicesCount(
+                    iryscQuizRepository,
+                    quizId, file, null
+            );
+        }
         return QuizController.setPDFQuizSubjectsAndChoicesCount(
-                isAdmin ? iryscQuizRepository : schoolQuizRepository,
-                quizId, file, isAdmin ? null : userTokenInfo.getId()
+                schoolQuizRepository,
+                quizId, file, userTokenInfo.getId()
         );
     }
 
@@ -312,9 +346,15 @@ public class QuizAPIRoutes extends Router {
         UserTokenInfo userTokenInfo = getUserTokenInfo(request);
         boolean isAdmin = Authorization.isContent(userTokenInfo.getAccesses());
 
+        if (isAdmin) {
+            return ExamPdfController.getPDFQuizAnswerSheet(
+                    iryscQuizRepository,
+                    quizId
+            );
+        }
         return QuizController.getPDFQuizAnswerSheet(
-                isAdmin ? iryscQuizRepository : schoolQuizRepository,
-                quizId, isAdmin ? null : userTokenInfo.getId()
+                schoolQuizRepository,
+                quizId, userTokenInfo.getId()
         );
     }
 
@@ -335,9 +375,16 @@ public class QuizAPIRoutes extends Router {
         UserTokenInfo userTokenInfo = getUserTokenInfo(request);
         boolean isAdmin = Authorization.isContent(userTokenInfo.getAccesses());
 
+        if (isAdmin) {
+            return ExamPdfController.setPDFQuizAnswerSheet(
+                    iryscQuizRepository,
+                    quizId, null,
+                    new JSONObject(jsonStr).getJSONArray("answers")
+            );
+        }
         return QuizController.setPDFQuizAnswerSheet(
-                isAdmin ? iryscQuizRepository : schoolQuizRepository,
-                quizId, isAdmin ? null : userTokenInfo.getId(),
+                schoolQuizRepository,
+                quizId, userTokenInfo.getId(),
                 new JSONObject(jsonStr).getJSONArray("answers")
         );
     }
@@ -350,9 +397,15 @@ public class QuizAPIRoutes extends Router {
         UserTokenInfo userTokenInfo = getUserTokenInfo(request);
         boolean isAdmin = Authorization.isContent(userTokenInfo.getAccesses());
 
+        if (isAdmin) {
+            return ExamPdfController.getPDFQuizQuestions(
+                    iryscQuizRepository,
+                    quizId, null
+            );
+        }
         return QuizController.getPDFQuizQuestions(
-                isAdmin ? iryscQuizRepository : schoolQuizRepository,
-                quizId, isAdmin ? null : userTokenInfo.getId()
+                schoolQuizRepository,
+                quizId, userTokenInfo.getId()
         );
     }
 
@@ -364,9 +417,15 @@ public class QuizAPIRoutes extends Router {
         UserTokenInfo userTokenInfo = getUserTokenInfo(request);
         boolean isAdmin = Authorization.isContent(userTokenInfo.getAccesses());
 
+        if (isAdmin) {
+            return ExamPdfController.getPDFQuizSubjects(
+                    iryscQuizRepository,
+                    quizId, null
+            );
+        }
         return QuizController.getPDFQuizSubjects(
-                isAdmin ? iryscQuizRepository : schoolQuizRepository,
-                quizId, isAdmin ? null : userTokenInfo.getId()
+                schoolQuizRepository,
+                quizId, userTokenInfo.getId()
         );
     }
 
@@ -429,6 +488,9 @@ public class QuizAPIRoutes extends Router {
         UserTokenInfo userTokenInfo = getUserTokenInfo(request);
         boolean isAdmin = Authorization.isContent(userTokenInfo.getAccesses());
 
+        if (isAdmin && separatedExam(mode))
+            return ExamController.update(examRepository(mode), null, quizId, jsonObject);
+
         if (isAdmin && isIRYSCQuiz(mode))
             return QuizController.update(
                     selectDB(mode), null, quizId,
@@ -461,12 +523,14 @@ public class QuizAPIRoutes extends Router {
         boolean isAdmin = Authorization.isWeakAdmin(userTokenInfo.getAccesses());
 
         if (isAdmin) {
-            if (mode.equalsIgnoreCase(AllKindQuiz.IRYSC.getName()))
-                return QuizController.getAll(iryscQuizRepository, null,
-                        name, startDateSolar, startDateSolarEndLimit,
-                        startRegistryDateSolar, startRegistrySolarEndLimit,
+            if (separatedExam(mode)) {
+                boolean open = mode.equalsIgnoreCase(AllKindQuiz.OPEN.getName());
+                return ExamController.getAll(examRepository(mode), null,
+                        name, open ? null : startDateSolar, open ? null : startDateSolarEndLimit,
+                        open ? null : startRegistryDateSolar, open ? null : startRegistrySolarEndLimit,
                         kind
                 );
+            }
 
             if (mode.equalsIgnoreCase(AllKindQuiz.ONLINESTANDING.getName()))
                 return QuizController.getAll(onlineStandQuizRepository, null,
@@ -479,12 +543,6 @@ public class QuizAPIRoutes extends Router {
                 return QuizController.getAll(escapeQuizRepository, null,
                         name, startDateSolar, startDateSolarEndLimit,
                         startRegistryDateSolar, startRegistrySolarEndLimit,
-                        kind
-                );
-
-            if (mode.equalsIgnoreCase(AllKindQuiz.OPEN.getName()))
-                return QuizController.getAll(openQuizRepository, null,
-                        name, null, null, null, null,
                         kind
                 );
 
@@ -523,6 +581,8 @@ public class QuizAPIRoutes extends Router {
         } catch (Exception ignore) {
         }
 
+        if (separatedExam(mode)) return ExamController.get(examRepository(mode), isAdmin ? null : "", quizId);
+
         if (isIRYSCQuiz(mode))
             return QuizController.get(selectDB(mode), isAdmin ? null : "", quizId);
 
@@ -550,9 +610,10 @@ public class QuizAPIRoutes extends Router {
         )
             return JSON_NOT_VALID_PARAMS;
 
+        if (mode.equalsIgnoreCase(AllKindQuiz.IRYSC.getName()))
+            return ExamController.getLog(iryscQuizRepository, quizId);
         return QuizController.getLog(
-                mode.equals(AllKindQuiz.IRYSC.getName()) ?
-                        iryscQuizRepository : schoolQuizRepository,
+                schoolQuizRepository,
                 quizId
         );
     }
@@ -568,6 +629,8 @@ public class QuizAPIRoutes extends Router {
 
         UserTokenInfo userTokenInfo = getUserTokenInfo(request);
         boolean isAdmin = Authorization.isContent(userTokenInfo.getAccesses());
+
+        if (isAdmin && separatedExam(mode)) return ExamController.toggleVisibility(examRepository(mode), null, quizId);
 
         if (isAdmin && isIRYSCQuiz(mode))
             return QuizController.toggleVisibility(selectDB(mode), null, quizId);
@@ -687,6 +750,9 @@ public class QuizAPIRoutes extends Router {
         JSONArray jsonArray = jsonObject.getJSONArray("items");
         int paid = jsonObject.getInt("paid");
 
+        if (isAdmin && separatedExam(mode))
+            return ExamController.forceRegistry(examRepository(mode), null, quizId, jsonArray, paid);
+
         if (isAdmin && isIRYSCQuiz(mode))
             return QuizController.forceRegistry(
                     selectDB(mode), null, quizId,
@@ -722,6 +788,9 @@ public class QuizAPIRoutes extends Router {
         boolean isAdmin = Authorization.isEditor(user.getList("accesses", String.class));
         JSONArray jsonArray = new JSONObject(jsonStr).getJSONArray("items");
 
+        if (isAdmin && separatedExam(mode))
+            return ExamController.forceDeportation(examRepository(mode), null, quizId, jsonArray);
+
         if (isAdmin && isIRYSCQuiz(mode))
             return QuizController.forceDeportation(selectDB(mode), null, quizId,
                     jsonArray);
@@ -747,6 +816,8 @@ public class QuizAPIRoutes extends Router {
 
         JSONArray jsonArray = new JSONObject(jsonStr).getJSONArray("items");
 
+        if (isAdmin && separatedExam(mode)) return ExamController.remove(examRepository(mode), null, jsonArray);
+
         if (isAdmin && isIRYSCQuiz(mode))
             return QuizController.remove(selectDB(mode), null, jsonArray);
 
@@ -766,6 +837,7 @@ public class QuizAPIRoutes extends Router {
                                      @PathVariable @ObjectIdConstraint ObjectId quizId
     ) throws NotAccessException, UnAuthException, NotActivateAccountException {
         getAdminPrivilegeUserVoid(request);
+        if (separatedExam(mode)) return QuizController.finalizeQuizResult(quizId, examRepository(mode));
         return QuizController.finalizeQuizResult(quizId, selectDB(mode));
     }
 
@@ -799,7 +871,7 @@ public class QuizAPIRoutes extends Router {
         }
 
         if (isAdmin && mode.equalsIgnoreCase(GeneralKindQuiz.IRYSC.getName()))
-            return TashrihiQuizController.setCorrectorByStudentMode(
+            return ExamCorrectorController.setCorrectorByStudentMode(
                     iryscQuizRepository, null, quizId,
                     correctorId, jsonArray
             );
@@ -841,7 +913,7 @@ public class QuizAPIRoutes extends Router {
         }
 
         if (isAdmin && mode.equalsIgnoreCase(GeneralKindQuiz.IRYSC.getName()))
-            return TashrihiQuizController.setCorrectorByQuestionMode(
+            return ExamCorrectorController.setCorrectorByQuestionMode(
                     iryscQuizRepository, null, quizId, correctorId, jsonArray
             );
 
@@ -863,19 +935,41 @@ public class QuizAPIRoutes extends Router {
     }
 
 
+    @GetMapping(value = "/participantPurchases/{mode}/{quizId}")
+    @ResponseBody
+    public String participantPurchases(
+            HttpServletRequest request,
+            @PathVariable @ObjectIdConstraint ObjectId quizId,
+            @PathVariable @EnumValidator(enumClazz = AllKindQuiz.class) String mode
+    ) throws UnAuthException {
+        UserTokenInfo user = getUserTokenInfo(request);
+        if (!separatedExam(mode)) return JSON_NOT_VALID_PARAMS;
+        return QuizController.getParticipantPurchases(examRepository(mode),
+                Authorization.isWeakAdmin(user.getAccesses()) ? null : user.getId(), quizId);
+    }
+
     @GetMapping(value = "/getParticipants/{mode}/{quizId}")
     @ResponseBody
-    public String getParticipants(HttpServletRequest request,
-                                  @PathVariable @ObjectIdConstraint ObjectId quizId,
-                                  @PathVariable @EnumValidator(enumClazz = AllKindQuiz.class) String mode,
-                                  @RequestParam(value = "studentId", required = false) ObjectId studentId,
-                                  @RequestParam(value = "justAbsents", required = false) Boolean justAbsents,
-                                  @RequestParam(value = "justPresence", required = false) Boolean justPresence,
-                                  @RequestParam(value = "justMarked", required = false) Boolean justMarked,
-                                  @RequestParam(value = "justNotMarked", required = false) Boolean justNotMarked
+    public String getParticipants(
+            HttpServletRequest request,
+            @PathVariable @ObjectIdConstraint ObjectId quizId,
+            @PathVariable @EnumValidator(enumClazz = AllKindQuiz.class) String mode,
+            @RequestParam(value = "studentId", required = false) ObjectId studentId,
+            @RequestParam(value = "justAbsents", required = false) Boolean justAbsents,
+            @RequestParam(value = "justPresence", required = false) Boolean justPresence,
+            @RequestParam(value = "justMarked", required = false) Boolean justMarked,
+            @RequestParam(value = "justNotMarked", required = false) Boolean justNotMarked,
+            @RequestParam(value = "justRated", required = false) Boolean justRated,
+            @RequestParam(value = "pageIndex", required = false) Integer pageIndex,
+            @RequestParam(value = "pageSize", required = false) Integer pageSize
     ) throws UnAuthException {
         UserTokenInfo userTokenInfo = getUserTokenInfo(request);
         boolean isAdmin = Authorization.isWeakAdmin(userTokenInfo.getAccesses());
+
+        if (isAdmin && (pageIndex != null || pageSize != null) &&
+                separatedExam(mode))
+            return QuizController.getParticipantPage(examRepository(mode), quizId, studentId, justMarked,
+                    justNotMarked, justAbsents, justPresence, justRated, pageIndex, pageSize);
 
         if (isAdmin &&
                 mode.equalsIgnoreCase(AllKindQuiz.ONLINESTANDING.getName())
@@ -891,9 +985,14 @@ public class QuizAPIRoutes extends Router {
         )
             return EscapeQuizController.getParticipants(quizId);
 
+        if (isAdmin && separatedExam(mode))
+            return QuizController.getParticipants(
+                    examRepository(mode),
+                    quizId, studentId, justMarked, justNotMarked, justAbsents, justPresence
+            );
+
         if (isAdmin && (
-                mode.equalsIgnoreCase(GeneralKindQuiz.IRYSC.getName()) ||
-                        mode.equalsIgnoreCase(AllKindQuiz.OPEN.getName()) ||
+                separatedExam(mode) ||
                         mode.equalsIgnoreCase(AllKindQuiz.CONTENT.getName())
         ))
             return QuizController.getParticipants(
@@ -972,6 +1071,8 @@ public class QuizAPIRoutes extends Router {
         UserTokenInfo userTokenInfo = getUserTokenInfo(request);
         boolean isAdmin = Authorization.isContent(userTokenInfo.getAccesses());
 
+        if (isAdmin && separatedExam(mode)) return ExamController.addAttach(examRepository(mode), null, quizId, file);
+
         if (isAdmin && isIRYSCQuiz(mode))
             return QuizController.addAttach(selectDB(mode), null, quizId, file);
 
@@ -992,10 +1093,10 @@ public class QuizAPIRoutes extends Router {
         UserTokenInfo userTokenInfo = getUserTokenInfo(request);
         boolean isAdmin = Authorization.isContent(userTokenInfo.getAccesses());
 
+        if (separatedExam(mode))
+            return ExamController.removeAttach(examRepository(mode), isAdmin ? null : userTokenInfo.getId(), quizId, attach);
         return QuizController.removeAttach(
-                mode.equalsIgnoreCase(GeneralKindQuiz.IRYSC.getName()) ? iryscQuizRepository :
-                        mode.equalsIgnoreCase(AllKindQuiz.OPEN.getName()) ? openQuizRepository :
-                                mode.equalsIgnoreCase(AllKindQuiz.HW.getName()) ? hwRepository : schoolQuizRepository,
+                mode.equalsIgnoreCase(AllKindQuiz.HW.getName()) ? hwRepository : schoolQuizRepository,
                 isAdmin ? null : userTokenInfo.getId(), quizId, attach
         );
     }
@@ -1016,6 +1117,9 @@ public class QuizAPIRoutes extends Router {
 
         if (isAdmin && mode.equalsIgnoreCase(AllKindQuiz.ESCAPE.getName()))
             return QuizController.arrangeEscapeQuizQuestions(quizId, new JSONObject(jsonStr));
+
+        if (isAdmin && separatedExam(mode))
+            return ExamController.arrangeQuestions(examRepository(mode), null, quizId, new JSONObject(jsonStr));
 
         if (isAdmin && isIRYSCQuiz(mode))
             return QuizController.arrangeQuestions(
@@ -1042,6 +1146,9 @@ public class QuizAPIRoutes extends Router {
         UserTokenInfo userTokenInfo = getUserTokenInfo(request);
         boolean isAdmin = Authorization.isContent(userTokenInfo.getAccesses());
         JSONArray jsonArray = new JSONObject(jsonStr).getJSONArray("items");
+
+        if (isAdmin && separatedExam(mode))
+            return ExamController.removeQuestions(examRepository(mode), quizId, jsonArray);
 
         if (isAdmin && isIRYSCQuiz(mode)) {
             if (mode.equalsIgnoreCase(AllKindQuiz.ESCAPE.getName()))
@@ -1070,6 +1177,9 @@ public class QuizAPIRoutes extends Router {
 
         UserTokenInfo userTokenInfo = getUserTokenInfo(request);
         boolean isAdmin = Authorization.isContent(userTokenInfo.getAccesses());
+
+        if (isAdmin && separatedExam(mode))
+            return ExamController.addBatchQuestionsToQuiz(examRepository(mode), null, quizId, file);
 
         if (isAdmin && isIRYSCQuiz(mode))
             return QuizController.addBatchQuestionsToQuiz(selectDB(mode), null, quizId, file);
@@ -1101,6 +1211,9 @@ public class QuizAPIRoutes extends Router {
         JSONObject jsonObject = new JSONObject(jsonStr);
         JSONArray jsonArray = jsonObject.getJSONArray("items");
         double mark = jsonObject.has("mark") ? jsonObject.getNumber("mark").doubleValue() : 3;
+
+        if (isAdmin && separatedExam(mode))
+            return ExamController.addBatchQuestionsToQuiz(examRepository(mode), null, quizId, jsonArray, mark);
 
         if (isAdmin && isIRYSCQuiz(mode))
             return QuizController.addBatchQuestionsToQuiz(selectDB(mode), null, quizId, jsonArray, mark);
@@ -1168,12 +1281,15 @@ public class QuizAPIRoutes extends Router {
         JSONObject jsonObject = new JSONObject(jsonStr);
         JSONArray jsonArray = jsonObject.getJSONArray("items");
 
+        if (isAdmin && mode.equalsIgnoreCase(AllKindQuiz.IRYSC.getName()))
+            return ExamController.addQuestionToQuizzes(organizationCode, iryscQuizRepository, null, jsonArray, mark.doubleValue());
+
         if (isAdmin && (
                 mode.equalsIgnoreCase(GeneralKindQuiz.IRYSC.getName()) ||
                         mode.equalsIgnoreCase(AllKindQuiz.ESCAPE.getName())
         ))
             return QuizController.addQuestionToQuizzes(organizationCode,
-                    mode.equalsIgnoreCase(AllKindQuiz.ESCAPE.getName()) ? escapeQuizRepository : iryscQuizRepository,
+                    escapeQuizRepository,
                     null, jsonArray, mark.doubleValue()
             );
 
@@ -1199,6 +1315,9 @@ public class QuizAPIRoutes extends Router {
         UserTokenInfo userTokenInfo = getUserTokenInfo(request);
         boolean isAdmin = Authorization.isContent(userTokenInfo.getAccesses());
 
+        if (isAdmin && separatedExam(mode))
+            return ExamController.updateQuestionMark(examRepository(mode), null, quizId, questionId, mark, canUpload);
+
         if (isAdmin && isIRYSCQuiz(mode))
             return QuizController.updateQuestionMark(selectDB(mode), null, quizId, questionId, mark, canUpload);
 
@@ -1221,15 +1340,11 @@ public class QuizAPIRoutes extends Router {
         boolean isAdmin = Authorization.isWeakAdmin(userTokenInfo.getAccesses());
 
         if (isAdmin && (
-                mode.equalsIgnoreCase(GeneralKindQuiz.IRYSC.getName()) ||
-                        mode.equalsIgnoreCase(AllKindQuiz.OPEN.getName()) ||
+                separatedExam(mode) ||
                         mode.equalsIgnoreCase(AllKindQuiz.CONTENT.getName())
         ))
             return TashrihiQuizController.correctors(
-                    mode.equalsIgnoreCase(AllKindQuiz.OPEN.getName()) ?
-                            openQuizRepository :
-                            mode.equalsIgnoreCase(AllKindQuiz.CONTENT.getName()) ?
-                                    contentQuizRepository : iryscQuizRepository, null,
+                    selectDB(mode), null,
                     quizId
             );
 
@@ -1251,15 +1366,11 @@ public class QuizAPIRoutes extends Router {
         boolean isAdmin = Authorization.isWeakAdmin(userTokenInfo.getAccesses());
 
         if (isAdmin && (
-                mode.equalsIgnoreCase(GeneralKindQuiz.IRYSC.getName()) ||
-                        mode.equalsIgnoreCase(AllKindQuiz.OPEN.getName()) ||
+                separatedExam(mode) ||
                         mode.equalsIgnoreCase(AllKindQuiz.CONTENT.getName())
         ))
             return TashrihiQuizController.corrector(
-                    mode.equalsIgnoreCase(AllKindQuiz.OPEN.getName()) ?
-                            openQuizRepository :
-                            mode.equalsIgnoreCase(AllKindQuiz.CONTENT.getName()) ?
-                                    contentQuizRepository : iryscQuizRepository, null,
+                    selectDB(mode), null,
                     quizId, correctorId
             );
 
@@ -1283,15 +1394,11 @@ public class QuizAPIRoutes extends Router {
         boolean isAdmin = Authorization.isContent(userTokenInfo.getAccesses());
 
         if (isAdmin && (
-                mode.equalsIgnoreCase(GeneralKindQuiz.IRYSC.getName()) ||
-                        mode.equalsIgnoreCase(AllKindQuiz.OPEN.getName()) ||
+                separatedExam(mode) ||
                         mode.equalsIgnoreCase(AllKindQuiz.CONTENT.getName())
         ))
             return TashrihiQuizController.addCorrector(
-                    mode.equalsIgnoreCase(AllKindQuiz.OPEN.getName()) ?
-                            openQuizRepository :
-                            mode.equalsIgnoreCase(AllKindQuiz.CONTENT.getName()) ?
-                                    contentQuizRepository : iryscQuizRepository, null,
+                    selectDB(mode), null,
                     quizId, NID
             );
 
@@ -1316,15 +1423,11 @@ public class QuizAPIRoutes extends Router {
         boolean isAdmin = Authorization.isContent(userTokenInfo.getAccesses());
 
         if (isAdmin && (
-                mode.equalsIgnoreCase(GeneralKindQuiz.IRYSC.getName()) ||
-                        mode.equalsIgnoreCase(AllKindQuiz.OPEN.getName()) ||
+                separatedExam(mode) ||
                         mode.equalsIgnoreCase(AllKindQuiz.CONTENT.getName())
         ))
             return TashrihiQuizController.removeCorrectors(
-                    mode.equalsIgnoreCase(AllKindQuiz.OPEN.getName()) ?
-                            openQuizRepository :
-                            mode.equalsIgnoreCase(AllKindQuiz.CONTENT.getName()) ?
-                                    contentQuizRepository : iryscQuizRepository, null,
+                    selectDB(mode), null,
                     quizId, new JSONObject(jsonStr).getJSONArray("items")
             );
 
@@ -1344,6 +1447,8 @@ public class QuizAPIRoutes extends Router {
 
         UserTokenInfo userTokenInfo = getUserTokenInfo(request);
         boolean isAdmin = Authorization.isWeakAdmin(userTokenInfo.getAccesses());
+
+        if (isAdmin && separatedExam(mode)) return ExamController.fetchQuestions(examRepository(mode), null, quizId);
 
         if (isAdmin && isIRYSCQuiz(mode)) {
             if (mode.equalsIgnoreCase(AllKindQuiz.ESCAPE.getName()))
@@ -1598,14 +1703,9 @@ public class QuizAPIRoutes extends Router {
 
         Authorization.hasAccessToThisStudent(studentId, user.getObjectId("_id"));
 
-        if (mode.equalsIgnoreCase(GeneralKindQuiz.IRYSC.getName()))
-            return AdminReportController.getStudentAnswerSheet(
-                    iryscQuizRepository, null, quizId, studentId
-            );
-
-        if (mode.equalsIgnoreCase(AllKindQuiz.OPEN.getName()))
-            return AdminReportController.getStudentAnswerSheet(
-                    openQuizRepository, null, quizId, studentId
+        if (separatedExam(mode))
+            return ExamAnswerSheetController.getStudentAnswerSheet(
+                    examRepository(mode), null, quizId, studentId
             );
 
         return AdminReportController.getStudentAnswerSheet(
@@ -1625,6 +1725,10 @@ public class QuizAPIRoutes extends Router {
 
         UserTokenInfo userTokenInfo = getUserTokenInfo(request);
         boolean isAdmin = Authorization.isWeakAdmin(userTokenInfo.getAccesses());
+
+        if (isAdmin && separatedExam(mode))
+            return ExamAnswerSheetController.getQuizAnswerSheets(examRepository(mode),
+                    null, quizId, studentId);
 
         if (isAdmin && isIRYSCQuiz(mode))
             return AdminReportController.getQuizAnswerSheets(
@@ -1648,6 +1752,7 @@ public class QuizAPIRoutes extends Router {
         UserTokenInfo userTokenInfo = getUserTokenInfo(request);
         boolean isAdmin = Authorization.isWeakAdmin(userTokenInfo.getAccesses());
 
+        if (separatedExam(mode)) return ExamAnswerSheetController.getQuizAnswerSheet(examRepository(mode), isAdmin ? null : userTokenInfo.getId(), quizId);
         return QuizController.getQuizAnswerSheet(
                 selectDB(mode),
                 isAdmin ? null : userTokenInfo.getId(), quizId
@@ -1670,7 +1775,7 @@ public class QuizAPIRoutes extends Router {
         boolean isAdmin = Authorization.isContent(userTokenInfo.getAccesses());
 
         if (isAdmin && mode.equalsIgnoreCase(GeneralKindQuiz.IRYSC.getName()))
-            return QuizController.setQuizAnswerSheet(
+            return ExamAnswerSheetController.setQuizAnswerSheet(
                     iryscQuizRepository, null, quizId, userId, file
             );
 
@@ -1696,7 +1801,7 @@ public class QuizAPIRoutes extends Router {
         boolean isAdmin = Authorization.isContent(userTokenInfo.getAccesses());
 
         if (isAdmin && mode.equalsIgnoreCase(GeneralKindQuiz.IRYSC.getName()))
-            return QuizController.storeAnswers(
+            return ExamAttemptController.replaceAnswers(
                     iryscQuizRepository, null, quizId,
                     userId, new JSONObject(jsonStr).getJSONArray("answers")
             );
@@ -1717,11 +1822,12 @@ public class QuizAPIRoutes extends Router {
         UserTokenInfo userTokenInfo = getUserTokenInfo(request);
         boolean isAdmin = Authorization.isAdmin(userTokenInfo.getAccesses());
 
-        return QuizController.createTaraz(
-                mode.equalsIgnoreCase(AllKindQuiz.IRYSC.getName()) ? iryscQuizRepository :
-                        mode.equalsIgnoreCase(AllKindQuiz.OPEN.getName()) ? openQuizRepository : schoolQuizRepository,
-                isAdmin ? null : userTokenInfo.getId(), quizId
-        );
+        if (separatedExam(mode)) {
+            return QuizController.createTaraz(examRepository(mode),
+                    isAdmin ? null : userTokenInfo.getId(), quizId);
+        }
+
+        return QuizController.createTaraz(isAdmin ? null : userTokenInfo.getId(), quizId);
     }
 
 
@@ -1736,15 +1842,9 @@ public class QuizAPIRoutes extends Router {
         UserTokenInfo userTokenInfo = getUserTokenInfo(request);
         boolean isAdmin = Authorization.isContent(userTokenInfo.getAccesses());
 
-        if (isAdmin && mode.equalsIgnoreCase(GeneralKindQuiz.IRYSC.getName()))
-            return QuizController.resetStudentQuizEntryTime(
-                    iryscQuizRepository, null, quizId,
-                    userId
-            );
-
-        if (isAdmin && mode.equalsIgnoreCase(AllKindQuiz.OPEN.getName()))
-            return QuizController.resetStudentQuizEntryTime(
-                    openQuizRepository, null, quizId,
+        if (isAdmin && separatedExam(mode))
+            return ExamController.resetStudentQuizEntryTime(
+                    examRepository(mode), null, quizId,
                     userId
             );
 
@@ -1766,7 +1866,7 @@ public class QuizAPIRoutes extends Router {
                         @PathVariable @ObjectIdConstraint ObjectId id
     ) throws NotAccessException, UnAuthException, NotActivateAccountException {
         getAdminPrivilegeUserVoid(request);
-        return QuizController.rates(mode.equalsIgnoreCase(
+        return ExamController.rates(mode.equalsIgnoreCase(
                 GeneralKindQuiz.IRYSC.getName()) ? iryscQuizRepository :
                 openQuizRepository, id
         );

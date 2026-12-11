@@ -1,5 +1,10 @@
 package irysc.gachesefid.Routes.API.Advice;
 
+import static irysc.gachesefid.Main.GachesefidApplication.userRepository;
+import static irysc.gachesefid.Utility.StaticValues.*;
+import static irysc.gachesefid.Utility.Utility.convertPersian;
+import static irysc.gachesefid.Utility.Utility.generateSuccessMsg;
+
 import irysc.gachesefid.Controllers.Advisor.AdvisorController;
 import irysc.gachesefid.Controllers.Advisor.StudentAdviceController;
 import irysc.gachesefid.Exception.NotAccessException;
@@ -13,24 +18,17 @@ import irysc.gachesefid.Utility.Positive;
 import irysc.gachesefid.Validator.EnumValidator;
 import irysc.gachesefid.Validator.ObjectIdConstraint;
 import irysc.gachesefid.Validator.StrongJSONConstraint;
+import java.util.ArrayList;
+import java.util.List;
+import javax.servlet.http.HttpServletRequest;
+import javax.validation.constraints.NotBlank;
 import org.bson.Document;
 import org.bson.types.ObjectId;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.stereotype.Controller;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
-
-import javax.servlet.http.HttpServletRequest;
-import javax.validation.constraints.NotBlank;
-import java.util.ArrayList;
-import java.util.List;
-
-import static irysc.gachesefid.Main.GachesefidApplication.userRepository;
-import static irysc.gachesefid.Utility.StaticValues.*;
-import static irysc.gachesefid.Utility.Utility.convertPersian;
-import static irysc.gachesefid.Utility.Utility.generateSuccessMsg;
 
 @RestController
 @RequestMapping(path = "/advisor/manage/")
@@ -408,7 +406,7 @@ public class AdvisorAPIRoutes extends Router {
         for (String tag : tags)
             jsonArray.put(tag);
 
-        return generateSuccessMsg("data", jsonArray);
+        return generateSuccessMsg(jsonArray);
     }
 
 
@@ -504,8 +502,8 @@ public class AdvisorAPIRoutes extends Router {
                                       @PathVariable(required = false) String id
     ) throws UnAuthException {
         if (
-                ((userId == null) != (scheduleFor == null)) ||
-                        ((userId == null) == (id == null))
+                (userId == null) != (scheduleFor == null) ||
+                        (userId == null) == (id == null)
         )
             return JSON_NOT_VALID_PARAMS;
 

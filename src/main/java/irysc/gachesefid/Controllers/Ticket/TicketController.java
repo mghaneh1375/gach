@@ -1,5 +1,7 @@
 package irysc.gachesefid.Controllers.Ticket;
 
+import irysc.gachesefid.DB.SeparatedQuizRepository;
+import irysc.gachesefid.entity.quiz.separated.ImmutableExamMetadata;
 import com.mongodb.BasicDBObject;
 import com.mongodb.client.AggregateIterable;
 import com.mongodb.client.model.Sorts;
@@ -176,13 +178,12 @@ public class TicketController {
             List<Document> items = null;
             String prefix = "";
 
-            if (key.equalsIgnoreCase("irysc")) {
-                items = iryscQuizRepository.findByIds(list, false, new BasicDBObject("title", 1));
-                prefix = "آزمون آیریسک: ";
-            }
-            else if (key.equalsIgnoreCase("open")) {
-                items = openQuizRepository.findByIds(list, false, new BasicDBObject("title", 1));
-                prefix = "آزمون باز: ";
+            if (key.equalsIgnoreCase("irysc") || key.equalsIgnoreCase("open")) {
+                SeparatedQuizRepository repository = key.equalsIgnoreCase("irysc") ? iryscQuizRepository : openQuizRepository;
+                prefix = key.equalsIgnoreCase("irysc") ? "آزمون آیریسک: " : "آزمون باز: ";
+                for (ImmutableExamMetadata exam : repository.immutableMetadataByIds(list))
+                    allQuizzes.put(new JSONObject().put("id", exam.getId().toString()).put("item", prefix + exam.getTitle()));
+                continue;
             }
             else if (key.equalsIgnoreCase("custom"))
                 items = customQuizRepository.findByIds(list, false, new BasicDBObject("title", 1));
@@ -235,7 +236,7 @@ public class TicketController {
             );
         }
 
-        return generateSuccessMsg("data", new JSONObject()
+        return generateSuccessMsg(new JSONObject()
                 .put("tickets", jsonArray).put("items", jsonArray1)
         );
     }
@@ -265,7 +266,8 @@ public class TicketController {
 
             Document request = docs.iterator().next();
 
-            return generateSuccessMsg("data", fillJSON(request, true,
+            return generateSuccessMsg(
+                fillJSON(request, true,
                     true, true, true,
                     userId != null && !request.getOrDefault("advisor_id", "").toString().equals(userId.toString()))
             );

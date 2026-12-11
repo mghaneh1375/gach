@@ -1,5 +1,10 @@
 package irysc.gachesefid.Routes.API.Advice;
 
+import static com.mongodb.client.model.Filters.*;
+import static irysc.gachesefid.Main.GachesefidApplication.*;
+import static irysc.gachesefid.Utility.StaticValues.*;
+import static irysc.gachesefid.Utility.Utility.generateSuccessMsg;
+
 import irysc.gachesefid.Controllers.Advisor.AdvisorController;
 import irysc.gachesefid.Controllers.Advisor.StudentAdviceController;
 import irysc.gachesefid.Dto.ResponseDto;
@@ -15,6 +20,11 @@ import irysc.gachesefid.Utility.Positive;
 import irysc.gachesefid.Utility.Utility;
 import irysc.gachesefid.Validator.ObjectIdConstraint;
 import irysc.gachesefid.Validator.StrongJSONConstraint;
+import java.io.ByteArrayInputStream;
+import java.io.File;
+import java.util.List;
+import javax.servlet.http.HttpServletRequest;
+import javax.validation.constraints.NotBlank;
 import org.apache.commons.io.FileUtils;
 import org.bson.Document;
 import org.bson.types.ObjectId;
@@ -28,18 +38,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
-
-import javax.servlet.http.HttpServletRequest;
-import javax.validation.constraints.NotBlank;
-
-import java.io.ByteArrayInputStream;
-import java.io.File;
-import java.util.List;
-
-import static com.mongodb.client.model.Filters.*;
-import static irysc.gachesefid.Main.GachesefidApplication.*;
-import static irysc.gachesefid.Utility.StaticValues.*;
-import static irysc.gachesefid.Utility.Utility.generateSuccessMsg;
 
 
 @RestController
@@ -311,7 +309,8 @@ public class StudentAdviceRoutes extends Router {
     @GetMapping(value = "getAdvisorTags")
     @ResponseBody
     public String getAdvisorTags() {
-        return generateSuccessMsg("data", userRepository.distinctTagsWithFilter(
+        return generateSuccessMsg(
+            userRepository.distinctTagsWithFilter(
                 and(
                         eq("accesses", "advisor"),
                         exists("tags")
